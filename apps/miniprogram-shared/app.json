@@ -1,0 +1,6 @@
+{
+  "pages": ["pages/index/index"],
+  "window": {"navigationBarTitleText":"龍成明仓","navigationBarBackgroundColor":"@navigationBackground","navigationBarTextStyle":"@navigationText","backgroundColor":"@pageBackground","backgroundColorTop":"@pageBackground","backgroundColorBottom":"@pageBackground","backgroundTextStyle":"@pullDownText","enablePullDownRefresh":true},
+  "style":"v2","darkmode":true,"themeLocation":"theme.json","sitemapLocation":"sitemap.json",
+  "networkTimeout":{"request":15000}
+}

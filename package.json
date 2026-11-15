@@ -1,0 +1,20 @@
+{
+  "name": "longcheng-mingcang",
+  "version": "0.9.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "node scripts/run-quote-tool-local.mjs",
+    "start": "node backend/quote-server.mjs",
+    "build:mini": "node scripts/build-quote-tool.mjs --local --api-base-url http://127.0.0.1:18943/api/v1",
+    "build:release": "node scripts/build-quote-tool.mjs",
+    "test": "node --test backend/test/quote-*.test.mjs",
+    "test:mini": "node --test apps/miniprogram-shared/test/quote*.test.cjs",
+    "check": "node scripts/build-quote-tool.mjs --local --api-base-url http://127.0.0.1:18943/api/v1",
+    "migrate:quotes": "node scripts/migrate-quote-board.mjs",
+    "package:server": "node scripts/package-quote-server.mjs"
+  }
+}

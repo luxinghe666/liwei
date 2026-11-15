@@ -1,0 +1,37 @@
+/* Brand colors stay constant; readable text and surfaces adapt to the theme. */
+page,.theme-light{
+  --bg:#F7F4EE;--surface:#FFFCF7;--surface2:#F0E9DE;--surface3:#E8DDCE;
+  --ink:#2A1F1B;--muted:#79665B;--line:#DED1C3;--line-strong:#BDAA98;
+  --brand:#B92A22;--on-brand:#FFFFFF;--gold:#FAC03D;--on-gold:#3A2611;
+  --accent-ink:#795000;--accent-soft:#FCEBC5;--accent-line:#D8AD4B;
+  --critical:#B92A22;--hero-muted:#FFF0D8;
+  --shadow:rgba(59,38,18,.14);--press-shadow:rgba(59,38,18,.12);
+  --watermark-opacity:.10;--scrim:rgba(42,31,27,.12);--focus-ring:rgba(185,42,34,.12);
+}
+.theme-dark{
+  --bg:#141211;--surface:#211D1B;--surface2:#2B2521;--surface3:#352D27;
+  --ink:#F6EEE6;--muted:#C3B3A7;--line:#3A312D;--line-strong:#66564C;
+  --brand:#B92A22;--on-brand:#FFFFFF;--gold:#FAC03D;--on-gold:#3A2611;
+  --accent-ink:#FAC03D;--accent-soft:#372B18;--accent-line:#9D7730;
+  --critical:#FF5A45;--hero-muted:#FFF0D8;
+  --shadow:rgba(0,0,0,.4);--press-shadow:rgba(0,0,0,.32);
+  --watermark-opacity:.065;--scrim:rgba(0,0,0,.46);--focus-ring:rgba(250,192,61,.16);
+}
+.input-placeholder{color:var(--muted)}
+.settings-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-end;justify-content:center;background:var(--scrim)}
+.settings-panel{width:100%;max-width:1000rpx;padding:28rpx 30rpx calc(38rpx + env(safe-area-inset-bottom));background:var(--surface);color:var(--ink);border:1rpx solid var(--line);border-radius:30rpx 30rpx 0 0;box-shadow:0 -12rpx 40rpx var(--shadow)}
+.settings-header{display:flex;align-items:center;justify-content:space-between;gap:20rpx;padding-bottom:22rpx;border-bottom:1rpx solid var(--line)}
+.settings-title{font-size:34rpx;font-weight:650}
+.settings-panel .settings-close{display:flex;align-items:center;justify-content:center;flex:0 0 64rpx;width:64rpx;min-width:0;height:64rpx;margin:0;padding:0;font-size:38rpx;line-height:1;background:var(--surface2);color:var(--muted);border-radius:50%}
+.settings-appearance{padding-top:28rpx}
+.settings-panel .theme-choices{margin-top:22rpx}
+.settings-panel .theme-choice{min-height:80rpx;font-size:25rpx;display:flex;align-items:center;justify-content:center}
+.theme-choices{display:flex;gap:6rpx;padding:5rpx;background:var(--surface2);border:1rpx solid var(--line);border-radius:15rpx;margin-top:12rpx}
+.theme-choice{flex:1;min-width:0;min-height:62rpx;padding:14rpx 4rpx;background:transparent;color:var(--muted);font-size:22rpx;border-radius:11rpx;line-height:1.5;white-space:nowrap}
+.theme-choice.selected{background:var(--gold);color:var(--on-gold);font-weight:650}
+
+/* A local decorative image sits below content; native scan/proof screens omit it. */
+.page{position:relative}
+.page-content{position:relative;z-index:1}
+.side-watermark{position:fixed;left:0;right:0;top:170rpx;height:1100rpx;z-index:0;overflow:hidden;pointer-events:none;opacity:var(--watermark-opacity)}
+.side-watermark-image{position:absolute;right:-235rpx;top:0;width:500rpx;height:1100rpx;pointer-events:none}

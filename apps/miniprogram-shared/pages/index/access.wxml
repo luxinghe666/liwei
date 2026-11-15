@@ -1,0 +1,101 @@
+<template name="quotePrivacyNotice">
+  <view class="access-notice">
+    <view>微信登录用于识别本系统账号。申请看价时，你可以选头像，并填写昵称、授权手机号，用于身份核对、审批和必要联系。</view>
+    <view>同意后，在小程序前台使用时会上报页面及最近活动时间，供授权管理员管理报价访问和保障安全。</view>
+    <button class="access-link" bindtap="openPrivacy">查看《小程序隐私保护指引》 ›</button>
+  </view>
+</template>
+
+<template name="quoteAccess">
+  <view class="card access-card">
+    <block wx:if="{{!authenticated}}">
+      <view class="section-title">申请查看报价</view>
+      <view class="access-description">微信登录后提交申请，通过后可查看收货报价与历史走势。</view>
+      <template is="quotePrivacyNotice"/>
+      <button class="button primary access-primary" bindtap="login" loading="{{loggingIn}}" disabled="{{loggingIn}}">同意并微信登录</button>
+    </block>
+    <block wx:elif="{{!accessChecked}}">
+      <view class="section-title">看价权限</view>
+      <view class="access-description">尚未核对当前看价权限。</view>
+    </block>
+    <block wx:elif="{{account.status === 'unapplied'}}">
+      <view class="section-title">申请查看报价</view>
+      <view class="access-description">填写昵称并核验手机号。资料仅用于身份核对、报价访问审批及必要联系。</view>
+      <block wx:if="{{!noticeAccepted}}">
+        <template is="quotePrivacyNotice"/>
+        <button class="button primary access-primary" bindtap="authorizeProfile" loading="{{profileAction === 'privacy'}}" disabled="{{!!profileAction}}">同意并继续</button>
+      </block>
+      <form wx:else bindsubmit="prepareApplication">
+        <view class="access-avatar-row">
+          <button class="access-avatar" open-type="chooseAvatar" bindchooseavatar="chooseAvatar" loading="{{profileAction === 'avatar'}}" disabled="{{!!profileAction}}" aria-label="选择头像（可选）">
+            <image wx:if="{{account.avatarDataUrl}}" class="access-avatar-image" src="{{account.avatarDataUrl}}" mode="aspectFill"/>
+            <view wx:else class="access-avatar-placeholder" aria-hidden="{{true}}"><view class="mine-person-head"></view><view class="mine-person-body"></view></view>
+          </button>
+          <view class="access-avatar-copy"><view>选择头像（可选）</view><view class="access-small">点击头像选择，跳过也可以申请</view></view>
+        </view>
+        <view class="access-field">
+          <label class="access-field-label" for="quote-applicant-nickname">昵称</label>
+          <input id="quote-applicant-nickname" class="access-input" type="nickname" name="nickname" maxlength="64" placeholder="填写本小程序显示昵称" value="{{draftNickname === null ? account.nickname : draftNickname}}" bindinput="changeNickname" bindnicknamereview="reviewNickname"/>
+        </view>
+        <view class="access-field">
+          <view class="access-field-label">手机号</view>
+          <view wx:if="{{account.phoneMasked}}" class="access-phone-ok">{{account.phoneMasked}}<text>微信已核验</text></view>
+          <button wx:else class="button access-phone" open-type="getPhoneNumber" bindgetphonenumber="authorizePhone" loading="{{profileAction === 'phone'}}" disabled="{{!!profileAction}}">通过微信授权手机号</button>
+        </view>
+        <button class="button primary access-primary" form-type="submit" loading="{{profileAction === 'nickname'}}" disabled="{{!!profileAction}}">核对资料并继续</button>
+      </form>
+      <view wx:if="{{profileError}}" class="error-box access-error">{{profileError}}</view>
+    </block>
+    <block wx:elif="{{account.status === 'pending'}}">
+      <text class="access-badge">待审核</text>
+      <view class="section-title">申请已提交，待审核</view>
+      <view class="access-description">管理员通过后，本页会开放行情报价和历史走势。</view>
+      <button class="button access-secondary" bindtap="refreshVisible">刷新审核状态</button>
+    </block>
+    <block wx:elif="{{account.status === 'rejected' || account.status === 'revoked'}}">
+      <text class="access-badge status-closed">{{account.status === 'rejected' ? '已拒绝' : '已撤销'}}</text>
+      <view class="section-title">{{account.status === 'rejected' ? '看价申请未通过' : '看价权限已撤销'}}</view>
+      <view class="access-description">{{account.reason || '如需了解详情，请联系采销。'}}</view>
+      <button class="button access-secondary" bindtap="refreshVisible">重新核对权限</button>
+    </block>
+    <block wx:else>
+      <view class="section-title">看价权限已通过</view>
+      <view class="access-description">正在读取报价，可下拉刷新或点上方重新核对。</view>
+    </block>
+  </view>
+</template>
+
+<template name="quoteContacts">
+  <view wx:if="{{contacts.length}}" class="card contacts">
+    <view class="section-title">联系采销</view>
+    <view wx:for="{{contacts}}" wx:key="id" class="contact-row">
+      <view class="contact-info">
+        <view class="contact-title">{{item.name}}<text class="contact-brands">{{item.brands}}</text></view>
+        <view class="contact-wechat">微信：{{item.wechat}}</view>
+      </view>
+      <button class="copy-button" data-id="{{item.id}}" bindtap="copyContact">复制</button>
+    </view>
+  </view>
+</template>
+
+<template name="quoteApplication">
+  <view class="history-overlay" catchtouchmove="stopEvent" bindtap="closeApplication">
+    <view class="history-panel access-panel" catchtap="stopEvent">
+      <view class="history-heading">
+        <view class="section-title">申请查看报价</view>
+        <button class="close-history" bindtap="closeApplication" disabled="{{profileAction === 'apply'}}" aria-label="关闭申请">×</button>
+      </view>
+      <view class="access-review">
+        <image wx:if="{{account.avatarDataUrl}}" class="access-avatar" src="{{account.avatarDataUrl}}" mode="aspectFill"/>
+        <view wx:else class="access-avatar access-avatar-placeholder" aria-hidden="{{true}}"><view class="mine-person-head"></view><view class="mine-person-body"></view></view>
+        <view class="access-review-values"><view class="access-review-name">{{account.nickname}}</view><view>{{account.phoneMasked}}</view></view>
+      </view>
+      <view class="access-description">提交后，授权管理员将使用这些资料核对身份、审核报价访问权限，并在必要时与你联系。</view>
+      <view wx:if="{{profileError}}" class="error-box access-error">{{profileError}}</view>
+      <view class="access-dialog-actions">
+        <button class="button access-secondary" bindtap="closeApplication" disabled="{{profileAction === 'apply'}}">暂不提交</button>
+        <button class="button primary" bindtap="submitApplication" loading="{{profileAction === 'apply'}}" disabled="{{profileAction === 'apply'}}">确认提交</button>
+      </view>
+    </view>
+  </view>
+</template>

@@ -1,0 +1,156 @@
+.access-card {
+  padding: 30rpx;
+  border-radius: 26rpx;
+}
+.access-description, .access-notice {
+  color: var(--muted);
+  font-size: 25rpx;
+  line-height: 1.65;
+  word-break: break-word;
+}
+.access-description {
+  margin-top: 15rpx;
+}
+.access-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  margin-top: 20rpx;
+  padding: 20rpx;
+  border-radius: 16rpx;
+  background: var(--surface2);
+  font-size: 23rpx;
+}
+.page .access-link {
+  width: auto;
+  min-height: 52rpx;
+  margin: 0;
+  padding: 10rpx 0 0;
+  background: transparent;
+  color: var(--critical);
+  font-size: 23rpx;
+  font-weight: 600;
+  text-align: left;
+}
+.access-card .access-primary, .access-card .access-secondary, .mine-panel .mine-access {
+  margin-top: 24rpx;
+}
+.access-card .access-phone, .access-card .access-secondary, .access-panel .access-secondary, .mine-panel .mine-access {
+  border: 1rpx solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.access-avatar-row, .access-review {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin-top: 24rpx;
+}
+.page .access-avatar {
+  width: 92rpx;
+  min-width: 92rpx;
+  height: 92rpx;
+  display: flex;
+  flex: 0 0 92rpx;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 1rpx solid var(--accent-line);
+  border-radius: 20rpx;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.access-avatar-image {
+  width: 100%;
+  height: 100%;
+}
+.access-avatar-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4rpx;
+}
+.page .access-avatar.access-avatar-placeholder {
+  flex-direction: column;
+}
+.access-avatar-copy, .access-field-label {
+  font-size: 26rpx;
+  font-weight: 600;
+}
+.access-small, .access-phone-ok text {
+  margin-top: 7rpx;
+  color: var(--muted);
+  font-size: 22rpx;
+  font-weight: 400;
+}
+.access-field {
+  margin-top: 24rpx;
+}
+.access-field-label {
+  display: block;
+  margin-bottom: 9rpx;
+}
+.access-input, .access-phone-ok {
+  box-sizing: border-box;
+  width: 100%;
+  height: 76rpx;
+  padding: 14rpx 17rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 14rpx;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 26rpx;
+}
+.access-phone-ok {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16rpx;
+}
+.access-phone-ok text {
+  margin-top: 0;
+}
+.access-badge {
+  display: inline-block;
+  margin-bottom: 14rpx;
+  padding: 5rpx 16rpx;
+  border-radius: 20rpx;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 23rpx;
+}
+.access-badge.status-closed {
+  background: var(--surface2);
+  color: var(--critical);
+}
+.access-review-values {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 26rpx;
+  line-height: 1.55;
+  word-break: break-word;
+}
+.access-review-name {
+  color: var(--ink);
+  font-size: 32rpx;
+  font-weight: 650;
+}
+.access-dialog-actions {
+  display: flex;
+  gap: 14rpx;
+  margin-top: 25rpx;
+}
+.access-dialog-actions .button {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+.access-panel .access-description {
+  margin-top: 24rpx;
+}
+.access-error {
+  margin-top: 18rpx;
+}

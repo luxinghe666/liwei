@@ -1,0 +1,32 @@
+.banner-carousel{position:relative;border-radius:24rpx;overflow:hidden;margin-bottom:20rpx;color:#fff6e8;background:#b12620}
+.banner-swiper{width:100%;height:286rpx}
+.banner-carousel .banner-slide{position:relative;display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:100%;margin:0;padding:26rpx 30rpx 68rpx;border-radius:0;text-align:left;overflow:hidden;color:#fff6e8;background:linear-gradient(115deg,#a7201c,#c12c23)}
+.banner-slide.banner-demand{color:#4b3014;background:linear-gradient(115deg,#fff1ca,#f7d57c)}
+.banner-slide.banner-guide{color:#fff2d7;background:linear-gradient(115deg,#41291e,#78502c)}
+.banner-pressed{opacity:.95}
+.banner-dragon{position:absolute;pointer-events:none;width:290rpx;height:435rpx;right:-28rpx;top:-6rpx;opacity:.43}
+.banner-demand .banner-dragon{opacity:.13}
+.banner-guide .banner-dragon{opacity:.23}
+.banner-copy{position:relative;z-index:1;max-width:100%}
+.banner-eyebrow{font-size:19rpx;font-weight:500;letter-spacing:2rpx;line-height:1.4;opacity:.85}
+.banner-title{font-size:42rpx;font-weight:700;line-height:1.35;margin:14rpx 0 12rpx;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.banner-subtitle{font-size:23rpx;line-height:1.5;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.banner-demand .banner-title{font-size:38rpx;margin:8rpx 0 4rpx}
+.banner-guide .banner-title{font-size:38rpx}
+.banner-guide .banner-subtitle{font-size:21rpx}
+.banner-price{font-size:34rpx;font-weight:700;line-height:1.4;margin-top:6rpx;font-variant-numeric:tabular-nums}
+.banner-currency{font-size:22rpx;margin-right:3rpx}
+.banner-remaining{font-size:21rpx;font-weight:500;margin-left:4rpx}
+.banner-cta{position:absolute;right:30rpx;bottom:20rpx;display:flex;align-items:center;gap:12rpx;z-index:1;font-size:22rpx;line-height:1.5;font-weight:600}
+.banner-cta>text{font-size:34rpx;line-height:1}
+.banner-controls{position:absolute;left:22rpx;bottom:12rpx;z-index:2;display:flex;align-items:center;height:44rpx}
+.banner-controls button{display:flex;align-items:center;justify-content:center;width:38rpx;min-width:38rpx;height:44rpx;margin:0;padding:0;background:transparent;color:inherit;border-radius:8rpx}
+.banner-dot{width:10rpx;height:6rpx;border-radius:4rpx;background:currentColor;opacity:.4;transition:width 180ms ease,opacity 180ms ease}
+.banner-dot.active{width:26rpx;opacity:1}
+.banner-controls .banner-pause{margin-left:9rpx;font-size:19rpx;font-weight:700}
+.banner-page{font-size:18rpx;margin-left:4rpx;opacity:.85;font-variant-numeric:tabular-nums}
+.tone-demand .banner-controls{color:#4b3014}
+.banner-info-header{text-align:center;padding:20rpx 0}
+.banner-info-logo{width:100rpx;height:100rpx;border-radius:24rpx;margin-bottom:14rpx}
+.guide-step{display:flex;gap:20rpx}
+.guide-number{font-size:25rpx;font-weight:700;color:var(--accent-ink);background:var(--accent-soft);height:48rpx;min-width:48rpx;line-height:48rpx;text-align:center;border-radius:12rpx}

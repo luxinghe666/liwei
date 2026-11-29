@@ -1,10 +1,13 @@
 .mine-panel {
-  padding-top: 4rpx;
+  padding-top: 0;
 }
 
 .mine-panel .mine-identity {
-  padding: 30rpx;
-  border-radius: 26rpx;
+  margin-bottom: 18rpx;
+  padding: 26rpx 24rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 16rpx;
+  background: var(--surface);
 }
 
 .mine-identity-main {
@@ -22,11 +25,12 @@
   align-items: center;
   justify-content: center;
   gap: 4rpx;
-  border-radius: 24rpx;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  border-radius: 50%;
+  background: var(--surface2);
+  color: var(--muted);
 }
 
+.mine-brand-avatar { border-radius: 21rpx; }
 .mine-person-head {
   width: 21rpx;
   height: 21rpx;
@@ -56,39 +60,39 @@
 }
 
 .mine-name {
+  color: var(--ink);
   font-size: 36rpx;
+  word-break: break-word;
   line-height: 1.35;
   font-weight: 650;
 }
 
-
 .mine-brand, .mine-status {
   color: var(--muted);
-  font-size: 22rpx;
+  font-size: 24rpx;
   margin-top: 6rpx;
 }
+
+.mine-status { flex-wrap: wrap; }
 
 .mine-status-dot {
   flex: 0 0 9rpx;
   width: 9rpx;
   height: 9rpx;
   border-radius: 50%;
-  background: #2D9D59;
+  background: var(--quote-open);
 }
 
-.theme-dark .mine-status-dot {
-  background: #2DCD70;
-}
-
+.mine-brand { color: var(--quote-open); }
 .mine-panel .mine-login {
   margin-top: 24rpx;
 }
 
 .mine-menu {
-  margin-bottom: 20rpx;
+  margin-bottom: 28rpx;
   overflow: hidden;
   border: 1rpx solid var(--line);
-  border-radius: 24rpx;
+  border-radius: 16rpx;
   background: var(--surface);
 }
 
@@ -97,8 +101,8 @@
   align-items: center;
   gap: 18rpx;
   width: 100%;
-  min-height: 94rpx;
-  padding: 18rpx 24rpx;
+  min-height: 48px;
+  padding: 20rpx 24rpx;
   border-radius: 0;
   background: transparent;
   text-align: left;
@@ -108,7 +112,7 @@
   background: var(--surface2);
 }
 
-.mine-privacy {
+.mine-menu-divider {
   border-top: 1rpx solid var(--line);
 }
 
@@ -125,7 +129,7 @@
 }
 
 .mine-menu-value {
-  font-size: 22rpx;
+  font-size: 24rpx;
 }
 
 .mine-chevron {
@@ -133,19 +137,16 @@
   line-height: 1;
 }
 
-.mine-chevron.expanded {
-  transform: rotate(90deg);
-}
-
 .mine-icon {
   position: relative;
   flex: 0 0 35rpx;
   width: 35rpx;
   height: 35rpx;
-  color: var(--critical);
+  color: var(--ink);
 }
 
 .mine-settings-icon::before, .mine-settings-icon::after,
+.mine-service-icon::before, .mine-service-icon::after,
 .mine-privacy-icon::before, .mine-privacy-icon::after {
   position: absolute;
   box-sizing: border-box;
@@ -165,6 +166,22 @@
   border-radius: 50%;
 }
 
+.mine-service-icon::before {
+  inset: 5rpx 3rpx;
+  border: 3rpx solid currentColor;
+  border-radius: 10rpx 10rpx 10rpx 2rpx;
+}
+
+.mine-service-icon::after {
+  top: 16rpx;
+  left: 10rpx;
+  width: 3rpx;
+  height: 3rpx;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 6rpx 0 currentColor, 12rpx 0 currentColor;
+}
+
 .mine-privacy-icon::before {
   inset: 4rpx 6rpx;
   border: 3rpx solid currentColor;
@@ -181,25 +198,12 @@
   transform: rotate(42deg);
 }
 
-.mine-appearance {
-  padding: 0 24rpx 22rpx;
-}
-
-.mine-appearance-label {
-  color: var(--muted);
-  font-size: 22rpx;
-}
-
-.mine-appearance .theme-choice {
-  width: 0;
-  min-height: 66rpx;
-}
-
 .mine-panel .mine-logout {
-  min-height: 76rpx;
+  min-height: 44px;
   padding: 16rpx;
-  border-radius: 20rpx;
-  background: transparent;
+  border-color: var(--line);
+  border-radius: 12rpx;
+  background: var(--surface);
   color: var(--muted);
   font-weight: 400;
 }

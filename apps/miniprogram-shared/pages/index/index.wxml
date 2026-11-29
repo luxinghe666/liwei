@@ -1,62 +1,84 @@
 <import src="./home.wxml"/>
 <import src="./mine.wxml"/>
 <import src="./access.wxml"/>
-<view class="page tabbed-page theme-{{effectiveTheme}} {{activeTab === 'quotes' && canViewQuotes ? 'quote-board' : ''}}">
-  <view class="side-watermark" aria-hidden="{{true}}">
-    <image class="side-watermark-image" src="/assets/yongle-dragon.png" mode="aspectFit" aria-hidden="{{true}}"/>
+<template name="brandTabContent">
+  <image wx:if="{{item.logoPath}}" class="brand-tab-logo" src="{{item.logoPath}}" mode="aspectFit" aria-hidden="true"/>
+  <view class="brand-caption {{item.name.length > 8 ? 'brand-caption-long' : ''}}">
+    <text class="brand-caption-name">{{item.name}}</text>
+    <text wx:if="{{item.modelCount}}" class="brand-count" aria-hidden="true">{{item.modelCount}}</text>
   </view>
-  <view class="page-content {{modal || applicationOpen ? 'blurred' : ''}}">
-    <view wx:if="{{environmentLabel}}" class="test-label">{{environmentLabel}}</view>
-    <view class="brandbar">
-      <view class="brand"><image class="logo" src="/assets/brand-golden-dragon.png" mode="aspectFill"/><view><view class="brand-name">龍成明仓</view><view class="brand-en">LONGCHENG MINGCANG</view></view></view>
+</template>
+<view class="page tabbed-page theme-{{effectiveTheme}} {{activeTab === 'home' ? 'home-page' : ''}} {{activeTab === 'home' && authenticated && accessChecked && account.status === 'unapplied' ? 'has-apply-fab' : ''}} {{activeTab === 'quotes' && canViewQuotes ? 'quote-board' : ''}}">
+  <view wx:if="{{effectiveTheme === 'dark'}}" class="page-watermark" aria-hidden="{{true}}">
+    <image class="page-watermark-dragon" src="/assets/yongle-dragon.png" mode="aspectFit" show-menu-by-longpress="{{false}}" aria-hidden="{{true}}"/>
+  </view>
+  <view wx:if="{{activeTab !== 'home' || homeScrolled}}" class="custom-chrome" style="height:{{navReservedHeight}}px; padding-top:{{navContentTop}}px;" aria-hidden="true">
+    <text style="line-height:{{navContentHeight}}px;">龍成明仓</text>
+  </view>
+  <view wx:if="{{activeTab !== 'home'}}" style="height:{{navReservedHeight}}px;" aria-hidden="true"></view>
+  <view class="page-content {{modal || (applicationOpen && accessChecked && account.status === 'unapplied') ? 'blurred' : ''}}" aria-hidden="{{brandShelfOpen}}">
+    <view wx:if="{{environmentLabel && activeTab === 'mine'}}" class="test-label">{{environmentLabel}}</view>
+    <view wx:if="{{activeTab === 'quotes'}}" class="section-heading quote-heading">
+      <view class="quote-heading-title"><image class="quote-heading-logo" src="/assets/brand-golden-dragon.png" mode="aspectFit" aria-hidden="true"/><view class="section-title">行情报价</view></view>
+      <view class="quote-heading-side">
+        <text wx:if="{{environmentLabel}}" class="micro quote-preview-label">{{environmentLabel}}</text>
+        <button wx:if="{{canViewQuotes && sharedModel}}" class="back-to-quotes" bindtap="showAllQuotes">全部报价</button>
+        <text wx:elif="{{canViewQuotes}}" class="micro">{{loading ? '正在更新…' : '下拉刷新'}}</text>
+      </view>
     </view>
+    <view wx:elif="{{activeTab === 'mine'}}" class="section-heading"><view class="section-title">我的</view></view>
     <view wx:if="{{error && activeTab !== 'home'}}" class="error-box"><view>{{error}}</view><button wx:if="{{authenticated && activeTab === 'quotes'}}" class="retry" bindtap="refreshVisible">重新核对</button></view>
-    <template wx:if="{{activeTab === 'home'}}" is="quoteHome" data="{{contacts, banners, bannerIndex, bannerPaused, pageVisible}}"/>
-    <template wx:elif="{{activeTab === 'mine'}}" is="quoteMine" data="{{authenticated, loggingIn, loggingOut, account, themePreference, settingsOpen}}"/>
+    <template wx:if="{{activeTab === 'home'}}" is="quoteHome" data="{{shippingAddress, copiedShippingAddress, contacts, copiedContactId, contactSheenVisible, authenticated, accessChecked, banners, bannerIndex, bannerPaused, pageVisible, environmentLabel, navContentTop, navContentHeight, navReservedHeight}}"/>
+    <template wx:elif="{{activeTab === 'mine'}}" is="quoteMine" data="{{authenticated, loggingIn, loggingOut, account, appearanceOptions, themeIndex, customerServiceBusy}}"/>
     <block wx:else>
       <block wx:if="{{!canViewQuotes}}">
         <template is="quoteAccess" data="{{authenticated, loggingIn, account, accessChecked, noticeAccepted, profileAction, profileError, draftNickname}}"/>
-        <template is="quoteContacts" data="{{contacts}}"/>
+        <template is="quoteContacts" data="{{contacts, copiedContactId, contactSheenVisible}}"/>
       </block>
       <block wx:else>
-      <view class="quote-title-row">
-        <view class="section-title">行情报价</view>
-        <button wx:if="{{sharedModel}}" class="back-to-quotes" bindtap="showAllQuotes">全部报价</button>
-        <text wx:else class="micro">{{loading ? '正在核对最新报价…' : '自动更新 · 支持下拉刷新'}}</text>
-      </view>
-      <view wx:if="{{!sharedModel}}" class="brand-dock">
-        <scroll-view class="brand-tabs" scroll-x enhanced show-scrollbar="{{false}}">
-          <view class="brand-tabs-inner"><button wx:for="{{brands}}" wx:key="id" class="brand-tab {{selectedBrand === item.id ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="selectBrand">{{item.name}}</button></view>
+      <view wx:if="{{!sharedModel && (brands.length || emptyBrands.length)}}" class="brand-dock" style="top:{{navReservedHeight}}px;">
+        <scroll-view wx:if="{{brands.length}}" class="brand-tabs" scroll-x enhanced show-scrollbar="{{false}}">
+          <view class="brand-tabs-inner">
+            <button wx:for="{{brands}}" wx:key="id" size="mini" class="brand-tab {{selectedBrand === item.id ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="selectBrand" aria-pressed="{{selectedBrand === item.id}}" aria-label="{{item.name}}，{{item.modelCount}} 个型号">
+              <template is="brandTabContent" data="{{item}}"/>
+            </button>
+          </view>
         </scroll-view>
+        <button wx:if="{{emptyBrands.length}}" size="mini" class="brand-shelf-toggle" bindtap="toggleBrandShelf" aria-haspopup="dialog" aria-expanded="{{brandShelfOpen}}" aria-label="更多品牌，{{emptyBrands.length}} 个品牌暂无报价">
+          <text>更多品牌</text><view class="brand-shelf-chevron" aria-hidden="true"></view>
+        </button>
       </view>
       <view wx:if="{{!groups.length && !loading}}" class="empty">{{sharedModel ? '该型号暂无可查看的报价' : '暂无已发布报价'}}</view>
-      <view class="model-group {{!group.receiving ? 'group-full' : ''}}" wx:for="{{groups}}" wx:for-item="group" wx:key="id">
-        <view class="model-heading">
-          <text class="model-name">{{group.model}}</text>
-          <text wx:if="{{!group.receiving}}" class="model-full-label">全部已收满</text>
+      <view wx:for="{{groups}}" wx:for-item="group" wx:for-index="groupIndex" wx:key="id"
+        class="model-group {{!group.receiving ? 'group-full' : ''}} {{quoteCardsOnscreen[groupIndex] === group.id ? 'quote-card-enter' : ''}} {{group.mainReceiving ? 'quote-card-main' : ''}}"
+        data-card-index="{{groupIndex}}" data-card-id="{{group.id}}" hover-class="quote-card-pressed" hover-start-time="75" hover-stay-time="65">
+        <view wx:if="{{group.quotes.length > 1}}" class="model-heading">
+          <view class="model-name">{{group.model}}<text wx:if="{{group.mainReceiving}}" class="main-model-caption">主收</text></view>
+          <text class="model-summary">{{group.quotes.length}} 个规格{{group.receiving ? '' : ' · 全部已收满'}}</text>
         </view>
         <view class="quote-row {{quote.status === 'full' ? 'quote-full' : ''}}" wx:for="{{group.quotes}}" wx:for-item="quote" wx:for-index="skuIndex" wx:key="id" id="quote-{{quote.id}}">
-          <view class="quote-body" data-id="{{quote.id}}" bindtap="openQuote">
-            <view class="quote-badges">
-              <view wx:if="{{quote.cashPayment}}" class="payment-badge">现款</view>
-              <view class="quote-badges-right">
+          <view class="quote-body" aria-role="button" data-id="{{quote.id}}" bindtap="openQuote">
+            <view class="quote-title">
+              <view wx:if="{{group.quotes.length === 1}}" class="model-name">{{group.model}}<text wx:if="{{group.mainReceiving}}" class="main-model-caption">主收</text></view>
+              <view wx:else class="specification">{{quote.specification || group.model}}</view>
+              <text class="price"><text class="currency">¥</text>{{quote.priceText}}</text>
+            </view>
+            <view class="quote-terms-row">
+              <view class="quote-badges">
+                <text wx:if="{{group.quotes.length === 1 && quote.specification && quote.specification !== group.model}}" class="single-spec">{{quote.specification}}</text>
+                <view wx:if="{{quote.cashPayment}}" class="payment-badge">现款</view>
                 <view wx:if="{{quote.taxIncluded}}" class="benefit-badge"><view class="benefit-icon icon-tax-included" aria-hidden="true"></view><text>含税</text></view>
                 <view wx:if="{{quote.freightIncluded}}" class="benefit-badge"><view class="benefit-icon icon-freight-included" aria-hidden="true"></view><text>含运</text></view>
                 <view class="status {{quote.status}}">{{quote.statusText}}</view>
               </view>
+              <text wx:if="{{quote.status === 'full'}}" class="last-price-label">上次报价</text>
+              <text wx:elif="{{quote.deltaText}}" class="delta {{quote.deltaClass}}">{{quote.deltaText}}</text>
             </view>
-            <view class="quote-main">
-              <view class="quote-description specification">{{quote.specification || quote.model}}</view>
-              <view class="quote-value"><view wx:if="{{quote.status === 'full'}}" class="last-price-label">上次报价</view><view class="price">¥{{quote.priceText}}</view><view wx:if="{{quote.deltaText}}" class="delta {{quote.deltaClass}}">{{quote.deltaText}}</view></view>
-            </view>
-            <view class="conditions">{{quote.detailConditionText}}</view>
           </view>
           <view class="quote-meta">
-            <button wx:if="{{skuIndex === group.quotes.length - 1}}" class="share-model" open-type="share" data-group-id="{{group.id}}" aria-label="分享{{group.model}}报价"><text class="share-arrow" aria-hidden="true">↗</text><text>分享</text></button>
-            <view class="quote-meta-link" data-id="{{quote.id}}" bindtap="openQuote">
-              <text class="updated">{{quote.updatedText}}</text>
-              <text class="row-action">走势 ›</text>
-            </view>
+            <button wx:if="{{skuIndex === group.quotes.length - 1}}" class="share-model" open-type="share" data-group-id="{{group.id}}" aria-label="分享{{group.model}}报价"><view class="share-face"><text class="share-arrow" aria-hidden="true">↗</text><text>分享</text></view></button>
+            <view class="quote-updated" aria-role="button" data-id="{{quote.id}}" bindtap="openQuote">{{quote.updatedText}}</view>
+            <view class="row-action" aria-role="button" data-id="{{quote.id}}" bindtap="openQuote" aria-label="查看{{quote.specification || group.model}}的报价走势">走势 ›</view>
           </view>
         </view>
       </view>
@@ -64,30 +86,68 @@
       </block>
     </block>
   </view>
-  <view class="quote-tab-bar">
-    <button wx:for="{{tabs}}" wx:key="id" class="quote-tab {{activeTab === item.id ? 'selected' : ''}}" data-tab="{{item.id}}" bindtap="selectTab" aria-label="{{item.label}}">
-      <view class="quote-tab-icon quote-tab-icon-{{item.id}}" aria-hidden="true"></view>
-      <text>{{item.label}}</text>
-      <view class="quote-tab-marker" aria-hidden="true"></view>
-    </button>
+  <button wx:if="{{activeTab === 'home' && authenticated && accessChecked && account.status === 'unapplied' && !applicationOpen}}"
+    size="mini" class="apply-fab {{fabCollapsed ? 'is-compact' : ''}}" bindtap="openApplication" aria-label="申请看价">
+    <view class="apply-fab-plus" aria-hidden="true"></view>
+    <text class="apply-fab-label" aria-hidden="true">申请看价</text>
+  </button>
+  <view wx:if="{{!modal && !(applicationOpen && accessChecked && account.status === 'unapplied')}}" class="quote-tab-bar" aria-hidden="{{brandShelfOpen}}">
+    <view class="quote-tab-track">
+      <view class="quote-tab-indicator at-{{activeTab}}" aria-hidden="true"><view></view></view>
+      <button wx:for="{{tabs}}" wx:key="id" size="mini" class="quote-tab {{activeTab === item.id ? 'selected' : ''}}" data-tab="{{item.id}}" bindtap="selectTab" aria-pressed="{{activeTab === item.id}}" aria-label="{{item.label}}">
+        <view class="quote-tab-icon quote-tab-icon-{{item.id}}" aria-hidden="true"></view>
+        <text class="quote-tab-label" aria-hidden="true">{{item.label}}</text>
+      </button>
+    </view>
   </view>
-  <template wx:if="{{applicationOpen && account.status === 'unapplied'}}" is="quoteApplication" data="{{account, profileAction, profileError}}"/>
+  <view wx:if="{{activeTab === 'quotes' && canViewQuotes && !sharedModel && emptyBrands.length}}"
+    class="brand-shelf {{brandShelfOpen ? 'is-open' : ''}}" style="top:{{navReservedHeight}}px;" aria-hidden="{{!brandShelfOpen}}">
+    <view class="brand-shelf-scrim" bindtap="closeBrandShelf" catchtouchmove="stopEvent" aria-hidden="true"></view>
+    <view class="brand-shelf-panel" aria-role="dialog" aria-label="暂无报价的品牌">
+      <view class="brand-shelf-header">
+        <view class="brand-shelf-title">暂无报价的品牌</view>
+        <button size="mini" class="brand-shelf-close" bindtap="closeBrandShelf" aria-label="收起品牌栏">收起<view class="brand-shelf-chevron" aria-hidden="true"></view></button>
+      </view>
+      <scroll-view class="brand-shelf-body" scroll-y enhanced show-scrollbar="{{true}}">
+        <view class="brand-library-grid">
+          <button wx:for="{{emptyBrands}}" wx:key="id" size="mini" class="brand-tab" hover-class="brand-shelf-pressed" data-id="{{item.id}}" bindtap="inspectShelfBrand" aria-label="{{item.name}}，暂无报价">
+            <template is="brandTabContent" data="{{item}}"/>
+          </button>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+  <template wx:if="{{applicationOpen && accessChecked && account.status === 'unapplied'}}" is="quoteApplication" data="{{account, applicationStep, applicationContentHeight, applicationErrors, applicationPulse, draftNickname, profileAction, profileError}}"/>
   <view wx:if="{{canViewQuotes && modal}}" class="history-overlay" catchtouchmove="stopEvent" bindtap="closeHistory">
     <view class="history-panel" catchtap="stopEvent">
       <view class="history-heading"><view class="section-title">近30天报价走势</view><button class="close-history" bindtap="closeHistory" aria-label="关闭行情">×</button></view>
       <scroll-view class="history-body" scroll-y enhanced show-scrollbar="{{true}}">
       <view class="history-model">{{modal.model}}</view>
-      <view class="history-spec">{{modal.specification}}</view><view class="conditions">{{modal.conditionText}}</view>
-      <view class="history-price"><view><text class="micro">{{modal.status === 'full' ? '上次报价' : '当前报价'}}</text><view class="price">¥{{modal.priceText}}</view></view><view class="status {{modal.status}}">{{modal.statusText}}</view></view>
-      <view class="micro">{{modal.updatedText}}</view>
+      <view wx:if="{{modal.specification}}" class="history-spec">{{modal.specification}}</view>
+      <view class="history-price"><view><text class="micro">{{modal.status === 'full' ? '上次报价' : '当前报价'}}</text><view class="price"><text class="currency">¥</text>{{modal.priceText}}</view></view><view class="status {{modal.status}}">{{modal.statusText}}</view></view>
+      <view class="history-updated">{{modal.updatedText}}</view>
       <view wx:if="{{historyLoading}}" class="history-notice">正在读取历史报价…</view>
       <view wx:if="{{historyError}}" class="error-box">{{historyError}}<button class="retry" bindtap="retryHistory">重试</button></view>
       <view wx:if="{{!historyError && !historyLoading}}" class="chart-wrap">
-        <view class="chart-range"><text>¥{{graph.maxText}}</text><text>按北京时间 · 每日最后报价</text></view>
+        <view wx:if="{{graph.nodes.length}}" class="chart-range">
+          <text>30天区间</text>
+          <text class="range-value">¥{{graph.minText}}<text wx:if="{{graph.maxText !== graph.minText}}"> – ¥{{graph.maxText}}</text></text>
+        </view>
         <view class="chart-stage"><view class="chart-grid top"></view><view class="chart-grid mid"></view><view class="chart-grid bottom"></view><view wx:for="{{graph.lines}}" wx:key="id" class="chart-line" style="{{item.style}}"></view><view wx:for="{{graph.nodes}}" wx:key="date" class="chart-node {{selectedPoint.date === item.date ? 'chosen' : ''}}" style="{{item.style}}" data-index="{{item.index}}" bindtap="choosePoint" aria-label="{{item.date}} {{item.priceText}}元"></view><view wx:if="{{graph && !graph.nodes.length}}" class="chart-empty">暂无历史报价</view></view>
         <view class="chart-dates"><text>{{graph.startLabel}}</text><text>{{graph.endLabel}}</text></view>
-        <view wx:if="{{selectedPoint}}" class="point-detail"><view class="point-price"><text>{{selectedPoint.date}}</text><text>¥{{selectedPoint.priceText}}</text></view><view class="micro">{{selectedPoint.deltaText}}</view></view>
-        <view class="history-footnote">点击圆点查看当日报价；无记录的日期不补价。</view>
+        <view wx:if="{{selectedPoint}}" class="point-detail">
+          <view class="point-price">
+            <view wx:if="{{graph.nodes.length > 1}}" class="point-navigation">
+              <button class="point-step" disabled="{{selectedPoint.index === 0}}" data-index="{{selectedPoint.index - 1}}" bindtap="choosePoint" aria-label="上一个报价日">‹</button>
+              <text>{{selectedPoint.date}}</text>
+              <button class="point-step" disabled="{{selectedPoint.index === graph.nodes.length - 1}}" data-index="{{selectedPoint.index + 1}}" bindtap="choosePoint" aria-label="下一个报价日">›</button>
+            </view>
+            <text wx:else>{{selectedPoint.date}}</text>
+            <text class="point-value">¥{{selectedPoint.priceText}}</text>
+          </view>
+          <view class="micro {{selectedPoint.previousDate ? (selectedPoint.deltaCents > 0 ? 'up' : selectedPoint.deltaCents < 0 ? 'down' : '') : ''}}">{{selectedPoint.deltaText}}</view>
+        </view>
+        <view wx:if="{{graph.nodes.length}}" class="history-footnote">按北京时间取每日最后报价。点击圆点查看当日报价；无记录的日期不补价。</view>
       </view>
       </scroll-view>
     </view>

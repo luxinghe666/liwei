@@ -1,53 +1,83 @@
 <import src="./access.wxml"/>
 <template name="quoteHome">
   <view class="cooperation-home">
-    <view class="banner-carousel tone-{{banners[bannerIndex].tone}}">
-      <swiper class="banner-swiper" current="{{bannerIndex}}" autoplay="{{pageVisible && !bannerPaused}}" interval="5000" duration="400" circular="{{true}}" bindchange="bannerChanged">
+    <view class="banner-carousel" style="--navigation-height: {{navReservedHeight}}px; --capsule-top: {{navContentTop}}px; --capsule-height: {{navContentHeight}}px;">
+      <swiper class="banner-swiper" current="{{bannerIndex}}" autoplay="{{pageVisible && !bannerPaused}}" interval="6000" duration="350" circular="{{true}}" bindchange="bannerChanged">
         <swiper-item wx:for="{{banners}}" wx:key="id">
-          <button size="mini" class="banner-slide banner-{{item.tone}}" data-id="{{item.id}}" bindtap="openBanner" hover-class="banner-pressed" aria-label="{{item.title + '，' + item.cta}}">
-            <image class="banner-dragon" src="/assets/yongle-dragon.png" mode="aspectFit" aria-hidden="{{true}}"/>
+          <button size="mini" class="banner-slide {{item.image === '/assets/hero-walnut-dragon.jpg' ? 'banner-brand' : ''}}" data-id="{{item.id}}" bindtap="openBanner" hover-class="banner-pressed" aria-label="{{item.title + '，' + item.subtitle + '，' + item.cta}}">
+            <image class="banner-image" src="{{item.image}}" mode="aspectFill" aria-hidden="{{true}}"/>
+            <view class="banner-shade" aria-hidden="{{true}}"></view>
             <view class="banner-copy">
-              <view class="banner-eyebrow">{{item.eyebrow}}</view>
-              <view class="banner-title">{{item.title}}</view>
+              <view class="banner-title">
+                <text class="banner-title-line {{item.lines[0].length > 9 ? 'is-long' : ''}}">{{item.lines[0]}}</text>
+                <text wx:if="{{item.lines.length > 1}}" class="banner-title-line {{item.lines[1].length > 9 ? 'is-long' : ''}}">{{item.lines[1]}}</text>
+              </view>
               <view class="banner-subtitle">{{item.subtitle}}</view>
             </view>
-            <view class="banner-cta">{{item.cta}} <text aria-hidden="{{true}}">›</text></view>
+            <view class="banner-cta {{banners.length > 6 ? 'many-slides' : ''}}"><text class="banner-cta-text">{{item.cta}}</text><view class="banner-chevron" aria-hidden="{{true}}"></view></view>
           </button>
         </swiper-item>
       </swiper>
-      <view class="banner-controls">
-        <button wx:for="{{banners}}" wx:key="id" data-index="{{index}}" bindtap="selectBanner" aria-label="{{'切换到第 ' + (index + 1) + ' 张：' + item.eyebrow}}" aria-pressed="{{bannerIndex === index}}">
-          <view class="banner-dot {{bannerIndex === index ? 'active' : ''}}"></view>
-        </button>
-        <button class="banner-pause" bindtap="toggleBannerPlayback" aria-label="{{bannerPaused ? '播放轮播' : '暂停轮播'}}">{{bannerPaused ? '▶' : 'Ⅱ'}}</button>
-        <text class="banner-page">{{bannerIndex + 1}} / {{banners.length}}</text>
+      <view class="banner-signature" aria-hidden="{{true}}">
+        <image class="banner-brand-seal" src="/assets/brand-golden-dragon.png" mode="aspectFit"/>
+        <view class="banner-wordmark"><text class="banner-brand-name">龍成明仓</text><text class="banner-brand-en">LONGCHENG MINGCANG</text></view>
       </view>
+      <view class="banner-controls">
+        <button wx:for="{{banners}}" wx:key="id" size="mini" class="banner-index {{bannerIndex === index ? 'is-current' : ''}}" data-index="{{index}}" bindtap="selectBanner" aria-label="{{'第' + (index + 1) + '张，' + item.title}}" aria-pressed="{{bannerIndex === index}}">
+          <view class="banner-dot" aria-hidden="{{true}}"></view>
+        </button>
+      </view>
+      <button size="mini" class="banner-pause" bindtap="toggleBannerPlayback" aria-label="{{bannerPaused ? '播放轮播' : '暂停轮播'}}">
+        <view class="banner-playback {{bannerPaused ? 'play' : 'pause'}}" aria-hidden="{{true}}"></view>
+      </button>
+    </view>
+
+    <view class="cooperation-terms">
+      <view class="cooperation-term"><view class="term-icon term-cash" aria-hidden="{{true}}"></view><text>现款结算</text></view>
+      <view class="cooperation-term"><view class="term-icon term-tax" aria-hidden="{{true}}"></view><text>含税收货</text></view>
+      <view class="cooperation-term"><view class="term-icon term-freight" aria-hidden="{{true}}"></view><text>运费已含</text></view>
+    </view>
+    <view wx:if="{{shippingAddress.address}}" class="card copy-card home-shipping">
+      <view wx:if="{{copiedShippingAddress}}" class="contact-sheen" aria-hidden="{{true}}"></view>
+      <view class="copy-card-heading">
+        <view class="section-title">收货地址</view>
+        <template is="cardCopyButton" data="{{kind: 'shipping', contactId: '', copied: copiedShippingAddress, target: '收货地址、收件人和电话'}}"/>
+      </view>
+      <view class="shipping-address">{{shippingAddress.address}}</view>
+      <view class="shipping-recipient">
+        <view wx:if="{{shippingAddress.name}}" class="shipping-field">
+          <text class="shipping-label">收件人</text><text>{{shippingAddress.name}}</text>
+        </view>
+        <view wx:if="{{shippingAddress.phone}}" class="shipping-field">
+          <text class="shipping-label">电话</text><text>{{shippingAddress.phone}}</text>
+        </view>
+      </view>
+    </view>
+    <view id="home-contacts">
+      <template is="quoteContacts" data="{{contacts, authenticated, accessChecked, copiedContactId, contactSheenVisible, heading: '采销信息'}}"/>
     </view>
 
     <view id="cooperation-rules" class="section-title cooperation-title">合作规则</view>
-    <view class="card cooperation-rules">
+    <view class="cooperation-rules">
       <view class="cooperation-rule">
         <view class="cooperation-rule-copy">
           <view class="cooperation-rule-title">核对型号与状态</view>
-          <view class="cooperation-rule-detail">确认型号、规格和激活状态。单机或套装、未激活或激活未使用，按行情报价对应条目的收货条件核对。</view>
+          <view class="cooperation-rule-detail">按报价条目核对型号、单机或套装，以及激活状态。</view>
         </view>
       </view>
       <view class="cooperation-rule">
         <view class="cooperation-rule-copy">
-          <view class="cooperation-rule-title">现款 · 含税 · 含运</view>
-          <view class="cooperation-rule-detail">收货价格与状态以行情报价当前显示为准。标为「已收满」的条目显示上次报价。</view>
+          <view class="cooperation-rule-title">确认收货报价</view>
+          <view class="cooperation-rule-detail">以当前收货价为准，已收满的规格显示上次报价。</view>
         </view>
       </view>
       <view class="cooperation-rule">
         <view class="cooperation-rule-copy">
-          <view class="cooperation-rule-title">款到再发，逐台可查</view>
-          <view class="cooperation-rule-detail">确认收到款项后再安排发货。主机 SN 须与实物一致，便于到货核验。</view>
+          <view class="cooperation-rule-title">款到再发，逐台核验</view>
+          <view class="cooperation-rule-detail">确认款项到账后发货，主机 SN 须与实物一致。</view>
         </view>
       </view>
     </view>
-
-    <template is="quoteContacts" data="{{contacts}}"/>
-
-    <button class="button primary cooperation-cta" bindtap="goToQuotes">查看行情报价 <text aria-hidden="{{true}}">›</text></button>
+    <view wx:if="{{environmentLabel}}" class="test-label">{{environmentLabel}}</view>
   </view>
 </template>

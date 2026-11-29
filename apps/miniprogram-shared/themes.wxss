@@ -1,21 +1,23 @@
-/* Brand colors stay constant; readable text and surfaces adapt to the theme. */
+/* Shared surfaces and readable type for the quote, home and account views. */
 page,.theme-light{
-  --bg:#F7F4EE;--surface:#FFFCF7;--surface2:#F0E9DE;--surface3:#E8DDCE;
-  --ink:#2A1F1B;--muted:#79665B;--line:#DED1C3;--line-strong:#BDAA98;
-  --brand:#B92A22;--on-brand:#FFFFFF;--gold:#FAC03D;--on-gold:#3A2611;
-  --accent-ink:#795000;--accent-soft:#FCEBC5;--accent-line:#D8AD4B;
-  --critical:#B92A22;--hero-muted:#FFF0D8;
-  --shadow:rgba(59,38,18,.14);--press-shadow:rgba(59,38,18,.12);
-  --watermark-opacity:.10;--scrim:rgba(42,31,27,.12);--focus-ring:rgba(185,42,34,.12);
+  --bg:#EBECEE;--surface:#FFFFFF;--surface2:#FFFFFF;--surface3:#FFFFFF;
+  --price:#D71019;
+  --ink:#181818;--muted:#46464B;--line:#E2E3E5;--line-strong:#A6A8AD;
+  --brand:#181818;--on-brand:#FFFFFF;--gold:#181818;--on-gold:#FFFFFF;
+  --accent-ink:#484848;--accent-soft:#F4F4F4;--accent-line:#D5D5D5;
+  --critical:#AF3029;--hero-muted:#F4F4F2;
+  --shadow:rgba(16,16,16,.10);--press-shadow:rgba(16,16,16,.08);
+  --watermark-opacity:.045;--scrim:rgba(12,12,12,.45);--focus-ring:rgba(25,25,25,.28);
 }
 .theme-dark{
-  --bg:#141211;--surface:#211D1B;--surface2:#2B2521;--surface3:#352D27;
-  --ink:#F6EEE6;--muted:#C3B3A7;--line:#3A312D;--line-strong:#66564C;
-  --brand:#B92A22;--on-brand:#FFFFFF;--gold:#FAC03D;--on-gold:#3A2611;
-  --accent-ink:#FAC03D;--accent-soft:#372B18;--accent-line:#9D7730;
-  --critical:#FF5A45;--hero-muted:#FFF0D8;
-  --shadow:rgba(0,0,0,.4);--press-shadow:rgba(0,0,0,.32);
-  --watermark-opacity:.065;--scrim:rgba(0,0,0,.46);--focus-ring:rgba(250,192,61,.16);
+  --bg:#151515;--surface:#202020;--surface2:#272727;--surface3:#333333;
+  --price:#FF686B;
+  --ink:#F7F7F5;--muted:#BDBDB9;--line:#393937;--line-strong:#6D6D69;
+  --brand:#F4F4F2;--on-brand:#181818;--gold:#F4F4F2;--on-gold:#181818;
+  --accent-ink:#D1D1CD;--accent-soft:#30302F;--accent-line:#555553;
+  --critical:#FF8C80;--hero-muted:#F4F4F2;
+  --shadow:rgba(0,0,0,.34);--press-shadow:rgba(0,0,0,.26);
+  --watermark-opacity:.035;--scrim:rgba(0,0,0,.62);--focus-ring:rgba(233,233,230,.35);
 }
 .input-placeholder{color:var(--muted)}
 .settings-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-end;justify-content:center;background:var(--scrim)}

@@ -15,7 +15,7 @@ if(!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('LC_P
 const origin='http://127.0.0.1:'+port;
 mkdirSync(dir,{recursive:true,mode:0o700});
 writeFileSync(resolve(dir,'LOCAL-TEST-ONLY.json'),JSON.stringify({fictional:true,purpose:'quote-tool acceptance',noRealWechatVerification:true}));
-const dbPath=resolve(dir,'longcheng.sqlite'),identityPath=resolve(dir,'identity.txt'),appId='wx0000000000000001';
+const dbPath=resolve(dir,'longcheng.sqlite'),identityPath=resolve(dir,'identity.txt'),appId='wxda3e506894345092';
 if(!existsSync(identityPath))writeFileSync(identityPath,'viewer',{mode:0o600});
 const db=new DatabaseSync(dbPath);initializeQuoteSchema(db);
 const at=new Date().toISOString();
@@ -24,14 +24,17 @@ db.prepare('INSERT OR IGNORE INTO wechat_identities VALUES(?,?,?,?)').run(appId,
 if(!db.prepare('SELECT count(*) n FROM quote_catalog').get().n){
  const day=beijingDay(Date.now()),dayAt=(offset,hour='16:30')=>new Date(Date.parse(day+'T00:00:00+08:00')+offset*86400000+Number(hour.slice(0,2))*3600000+Number(hour.slice(3))*60000).toISOString();
  const fixtures=[
-  ['q_action_base','大疆','Osmo Action 5 Pro','标准套装',['未激活','含票'],218000,'receiving',-1000],
+  ['q_action_base','大疆','Osmo Action 5 Pro','标准套装',['未激活','含票','主收型号'],218000,'receiving',-1000],
   ['q_action_pro','大疆','Osmo Action 5 Pro','畅拍套装',['未激活','含票'],268000,'full',0],
   ['q_pocket_single','大疆','Osmo Pocket 3','单机',['激活未使用'],238000,'receiving',2000],
   ['q_pocket_combo','大疆','Osmo Pocket 3','全能套装',['未激活','含票'],318000,'receiving',0],
   ['q_action4','大疆','Osmo Action 4','标准套装',['未激活'],168000,'full',0],
-  ['q_onepoint','Insta360','X4','标准套装',['未激活'],208000,'receiving',null],
+  ['q_onepoint','Insta360','X4','标准套装',['未激活','主收型号'],208000,'receiving',null],
   ['q_empty','Insta360','X3','单机',['激活未使用'],138000,'full',null]
  ];
+ db.prepare("INSERT OR IGNORE INTO quote_settings(key,data) VALUES('contacts',?)").run(JSON.stringify([
+  {id:'fixture-buyer',name:'演示采销',brands:['大疆','影石'],wechat:'DEMO_CONTACT'}
+ ]));
  for(const [id,brand,model,spec,conditions,price,status,delta] of fixtures){
   db.prepare('INSERT INTO quote_catalog VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,brand,model,spec,JSON.stringify(conditions),price,status,1,id==='q_empty'?'':dayAt(0,'09:00'),id==='q_empty'?'':dayAt(0,'09:00'));
   if(id!=='q_empty'){

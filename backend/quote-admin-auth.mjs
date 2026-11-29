@@ -2,7 +2,8 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual, scrypt } from 'no
 import { lstatSync, readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 
-export const ADMIN_PERMISSIONS = Object.freeze(['quotes', 'users', 'presence', 'settings', 'audit']);
+export const OWNER_BOOTSTRAP_PERMISSIONS = Object.freeze(['quotes', 'users', 'presence', 'settings', 'audit']);
+export const ADMIN_PERMISSIONS = Object.freeze([...OWNER_BOOTSTRAP_PERMISSIONS, 'content']);
 const COOKIE = 'lc_quote_admin';
 const HASH_PATTERN = /^scrypt:([a-f0-9]{32}):([a-f0-9]{128})$/;
 const HASH_OPTIONS = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -77,16 +78,36 @@ export function createQuoteAdminAuth({ origin, accounts = [], accountStore, isVe
     byId: userId => staticAccounts.find(account => account.userId === userId)
   };
   const dummyHash = passwordHash(randomBytes(16), randomBytes(64));
-  const sessions = new Map(), attempts = new Map();
-  const lifetime = 8 * 3600;
+  const memorySessions = new Map();
+  const sessions = store.sessions || {
+    get: key => memorySessions.get(key),
+    delete: key => memorySessions.delete(key),
+    extend(key, until, now) {
+      const session = memorySessions.get(key);
+      if (!session || session.until <= now) return null;
+      const renewed = Math.max(session.until, until);
+      memorySessions.set(key, { ...session, until: renewed });
+      return renewed;
+    },
+    issue(key, session, previousKey, now) {
+      prune(memorySessions, now);
+      if (previousKey) memorySessions.delete(previousKey);
+      if (memorySessions.size >= 1000) return false;
+      memorySessions.set(key, session);
+      return true;
+    }
+  };
+  const attempts = new Map();
+  const lifetime = 7 * 24 * 3600;
   let activeVerifications = 0;
   const issueCookie = (token, maxAge) =>
     COOKIE + '=' + token + '; Max-Age=' + maxAge + '; Path=/api/v1/admin; HttpOnly; SameSite=Strict' + (secure ? '; Secure' : '');
-  const cookieKey = headers => {
+  const cookieToken = headers => {
     const tokens = String(headers.cookie || '').split(';').map(piece => piece.trim()).filter(piece => piece.startsWith(COOKIE + '='));
     const token = tokens.length === 1 ? tokens[0].slice(COOKIE.length + 1) : '';
-    return /^[A-Za-z0-9_-]{43}$/.test(token) ? digest(token) : null;
+    return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
   };
+  const cookieKey = headers => { const token = cookieToken(headers); return token && digest(token); };
   const prune = (entries, now) => {
     for (const [key, entry] of entries) if (entry.until <= now) entries.delete(key);
   };
@@ -152,6 +173,18 @@ export function createQuoteAdminAuth({ origin, accounts = [], accountStore, isVe
       if (!current) unauthorized();
       return { account: publicAccount(current), canManageAccounts: current.canManageAccounts };
     },
+    renew(headers) {
+      if (!sessionAccount(headers)) return null;
+      const token = cookieToken(headers);
+      const at = clock();
+      const key = digest(token);
+      const session = sessions.get(key);
+      if (!session || session.until <= at) return null;
+      // Extend at most once per half-lifetime. Polling must not write every 15 seconds.
+      const until = session.until - at <= lifetime * 500
+        ? sessions.extend(key, at + lifetime * 1000, at) : session.until;
+      return until ? issueCookie(token, Math.max(1, Math.floor((until - at) / 1000))) : null;
+    },
     async updateAccount(headers, body, ip) {
       const current = sessionAccount(headers);
       if (!current) unauthorized();
@@ -190,14 +223,15 @@ export function createQuoteAdminAuth({ origin, accounts = [], accountStore, isVe
     },
     async manageAccount(headers, userId, body, ip) {
       const current = requireAccountOwner(headers);
-      validateFields(body, ['currentPassword', 'revision', 'permissions', 'enabled']);
+      validateFields(body, ['currentPassword', 'revision', 'permissions', 'enabled', 'permissionSchema']);
+      if (body.permissionSchema !== undefined && body.permissionSchema !== 2) reject(400, 'INVALID_INPUT', '权限表版本无效');
       const { revision, permissions, enabled } = body;
       if (!Number.isSafeInteger(revision) || revision < 1 || typeof enabled !== 'boolean') {
         reject(400, 'INVALID_INPUT', '待修改账号的版本或状态无效，请重新加载后再试');
       }
       requireAdminPermissions(permissions);
       await confirmPassword(headers, current, body.currentPassword, ip);
-      return { account: rosterAccount(store.manage(current, userId, { revision, permissions, enabled })) };
+      return { account: rosterAccount(store.manage(current, userId, { revision, permissions, enabled, permissionSchema: body.permissionSchema })) };
     },
     async updateAccountName(headers, userId, body, ip) {
       const current = requireAccountOwner(headers);
@@ -223,11 +257,8 @@ export function createQuoteAdminAuth({ origin, accounts = [], accountStore, isVe
           store.byId(account.userId)?.revision !== account.revision || !isVerifiedAdmin(account.userId)) return { status: 401 };
       attempts.delete(keys[1]);
       const previousKey = cookieKey(headers);
-      if (previousKey) sessions.delete(previousKey);
-      prune(sessions, now);
-      if (sessions.size >= 1000) return { status: 429 };
       const token = randomBytes(32).toString('base64url');
-      sessions.set(digest(token), { userId: account.userId, revision: account.revision, until: now + lifetime * 1000 });
+      if (!sessions.issue(digest(token), { userId: account.userId, revision: account.revision, until: now + lifetime * 1000 }, previousKey, now)) return { status: 429 };
       return { status: 200, admin: publicAccount(account), cookie: issueCookie(token, lifetime) };
     },
     logout(headers) {

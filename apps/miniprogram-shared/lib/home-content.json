@@ -1,0 +1,64 @@
+{
+  "version": 0,
+  "shippingAddress": {
+    "address": "河南省郑州市管城回族区陇海马路通讯新天地4c26成龙",
+    "name": "李伟",
+    "phone": "18835558751"
+  },
+  "customerService": {
+    "corpId": "wwe553e1ea59c882ba",
+    "url": "https://work.weixin.qq.com/kfid/kfc43f17d16655d9d3a"
+  },
+  "banners": [
+    {
+      "id": "brand",
+      "image": "/assets/hero-walnut-dragon.jpg",
+      "title": "每一台，都有去向。",
+      "lines": [
+        "每一台，",
+        "都有去向。"
+      ],
+      "subtitle": "明价现款 · 先款后货",
+      "cta": "了解合作规则",
+      "action": "rules",
+      "enabled": true
+    },
+    {
+      "id": "focus",
+      "image": "/assets/hero-camera.jpg",
+      "title": "型号行情",
+      "lines": [
+        "型号行情"
+      ],
+      "subtitle": "按品牌、型号和规格查看收货价。",
+      "cta": "查看行情报价",
+      "action": "quotes",
+      "enabled": true
+    },
+    {
+      "id": "guide",
+      "image": "/assets/hero-motion.jpg",
+      "title": "款到再发，逐台可查。",
+      "lines": [
+        "款到再发，",
+        "逐台可查。"
+      ],
+      "subtitle": "确认到账后发货，核对主机 SN。",
+      "cta": "查看收货须知",
+      "action": "rules",
+      "enabled": true
+    },
+    {
+      "id": "trade",
+      "image": "/assets/hero-bulk-trade.jpg",
+      "title": "大宗贸易",
+      "lines": [
+        "大宗贸易"
+      ],
+      "subtitle": "垫资 · 期货 · 定价",
+      "cta": "联系对应采销",
+      "action": "contacts",
+      "enabled": true
+    }
+  ]
+}

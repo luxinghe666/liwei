@@ -6,6 +6,7 @@ import {resolve,dirname,join,relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
+import quoteBrands from '../apps/miniprogram-shared/lib/quote-brands.js';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const source=join(root,'apps/miniprogram-shared');
 const args=process.argv.slice(2), local=args.includes('--local');
@@ -27,19 +28,26 @@ const version=JSON.parse(await readFile(join(root,'package.json'),'utf8')).versi
 const target=resolve(root,value('--output',local?'.local-data/quote-tool-devtools':`release-candidates/quote-tool-${version}`));
 const allowedRoot=resolve(root,local?'.local-data':'release-candidates')+'/';
 if(!target.startsWith(allowedRoot)||target===allowedRoot.slice(0,-1))throw new Error('Build must remain in isolated candidate directory; old uploaded project is protected');
-const files=['app.js','app.json','app.wxss','themes.wxss','theme.json','sitemap.json','lib/quote-api.js','lib/quote-view.js','lib/theme.js',
+const files=['app.js','app.json','app.wxss','themes.wxss','theme.json','sitemap.json','lib/quote-api.js','lib/quote-view.js','lib/quote-brands.js','lib/theme.js','lib/quote-card-motion.js',
+ 'lib/wechat-customer-service.js','lib/customer-service-config.js','lib/home-content.json','lib/quote-home.js',
  ...['js','json','wxml','wxss'].map(ext=>`pages/index/index.${ext}`),
  'pages/index/home.wxml','pages/index/home.wxss','pages/index/mine.wxml','pages/index/mine.wxss','pages/index/banners.wxss','pages/index/access.wxml','pages/index/access.wxss',
- 'assets/brand-golden-dragon.png','assets/yongle-dragon.png','assets/quote-share-cover.png'];
+ 'assets/brand-golden-dragon.png','assets/yongle-dragon.png','assets/quote-share-cover.png',
+ ...quoteBrands.presets.map(brand=>brand.logoPath.slice(1)),
+ 'assets/hero-walnut-dragon.jpg','assets/hero-camera.jpg','assets/hero-motion.jpg','assets/hero-bulk-trade.jpg'];
 const git=(a)=>{const r=spawnSync('git',a,{cwd:root,encoding:'utf8'});if(r.status!==0)throw new Error('Git provenance unavailable');return r.stdout.trim();};
 const commit=git(['rev-parse','HEAD']),dirty=!!git(['status','--porcelain','--','package.json','scripts/build-quote-tool.mjs',...files.map(f=>'apps/miniprogram-shared/'+f)]);
 if(!local&&dirty)throw new Error('Commit validated quote source before generating publication candidate');
-const forbidden=/getUserProfile|chooseImage|chooseMedia|chooseMessageFile|uploadFile|openCustomerServiceChat|requestPayment|requestSubscribeMessage|getClipboardData|\/erp\/|document-queue|\/review\/api/;
+const forbidden=/getUserProfile|chooseImage|chooseMedia|chooseMessageFile|uploadFile|requestPayment|requestSubscribeMessage|getClipboardData|\/erp\/|document-queue|\/review\/api/;
 const sourceDigest=createHash('sha256');
 for(const file of files){
  const p=join(source,file),s=await lstat(p);if(!s.isFile()||s.isSymbolicLink())throw new Error('Source must be a regular file: '+file);
  const b=await readFile(p);sourceDigest.update(file+'\0').update(b);
- if(/\.(js|wxml|json)$/.test(file)&&forbidden.test(b.toString()))throw new Error('Exited capability detected in active source: '+file);
+ if(/\.(js|wxml|json)$/.test(file)){
+   const text=b.toString();
+   if(forbidden.test(text))throw new Error('Exited capability detected in active source: '+file);
+   if(file!=='lib/wechat-customer-service.js' && /openCustomerServiceChat/.test(text))throw new Error('Customer service must use the configured entry point: '+file);
+ }
 }
 const app=JSON.parse(await readFile(join(source,'app.json'),'utf8'));
 if(JSON.stringify(app.pages)!==JSON.stringify(['pages/index/index']))throw new Error('Only quote pages may be registered');
@@ -48,7 +56,8 @@ await mkdir(dirname(target),{recursive:true});const stage=await mkdtemp(join(dir
 try{
  const mini=join(stage,'miniprogram');await mkdir(mini);
  for(const file of files){await mkdir(dirname(join(mini,file)),{recursive:true});await copyFile(join(source,file),join(mini,file));}
- const config={portal:'unified',production:!local,apiBaseUrl:url.href.replace(/\/$/,''),...(local?{environmentLabel:'本地预览 · 未发布报价'}:{})};
+ const homeContent=JSON.parse(await readFile(join(source,'lib/home-content.json'),'utf8'));
+ const config={homeContent,portal:'unified',production:!local,apiBaseUrl:url.href.replace(/\/$/,''),...(local?{environmentLabel:'本地预览 · 未发布报价'}:{})};
  await writeFile(join(mini,'config.js'),`// Generated. No secrets and no runtime endpoint overrides.\nmodule.exports = ${JSON.stringify(config,null,2)};\n`);
  await writeFile(join(stage,'project.config.json'),JSON.stringify({appid:appId,projectname:local?'longcheng-quote-local':'longcheng-quote-candidate',description:'龍成明仓独立收货报价',compileType:'miniprogram',miniprogramRoot:'miniprogram/',libVersion:'3.7.0',setting:{es6:true,enhance:true,postcss:false,minified:!local,urlCheck:!local},packOptions:{ignore:[]},condition:{}},null,2)+'\n');
  for(const file of files.filter(f=>f.endsWith('.js')).concat('config.js')){const r=spawnSync(process.execPath,['--check',join(mini,file)],{encoding:'utf8'});if(r.status)throw new Error(r.stderr);}

@@ -14,6 +14,7 @@ const adminPassword = 'fictional-test-only-' + process.pid;
 const accounts = [{username:'test-admin',userId:'u-admin',passwordHash:hashAdminPassword(adminPassword),permissions:['quotes','users','presence','settings','audit']}];
 const approveFixtureSQL = "INSERT OR IGNORE INTO quote_applications(user_id,state,reason,version,updated_at) VALUES (?,'approved','隔离报价回归夹具',1,?)";
 const testOrigin = 'http://127.0.0.1:18943';
+const commonDisplayConditions = ['未绑未锁', '非定制机', '非租赁机', '非国补', '淘天未销售', '含税（型号对应）'];
 const adminSetup = service => createQuoteAdminAuth({ origin:testOrigin, accounts, isVerifiedAdmin:service.isVerifiedAdmin });
 const isOk = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
 async function fixture(t, extra = {}) {
@@ -38,8 +39,8 @@ async function fixture(t, extra = {}) {
     return {status:response.status,body:await response.json()};
   };
   const inspect = fn => {const db=new DatabaseSync(dbPath);try{return fn(db);}finally{db.close();}};
-  const seed = ({id='q-a',brand='虚构品牌',model='虚构型号',specification='虚构标准套装',status='receiving',price=10000,at='2026-11-12T06:00:00.000Z',events=[]}={}) => inspect(db=>{
-    db.prepare('INSERT INTO quote_catalog VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,brand,model,specification,'["虚构未激活条件"]',price,status,1,at,at);
+  const seed = ({id='q-a',brand='虚构品牌',model='虚构型号',specification='虚构标准套装',conditions=['虚构未激活条件'],status='receiving',price=10000,at='2026-11-12T06:00:00.000Z',events=[]}={}) => inspect(db=>{
+    db.prepare('INSERT INTO quote_catalog VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,brand,model,specification,JSON.stringify(conditions),price,status,1,at,at);
     for(const [publishedAt,priceCents] of events)db.prepare('INSERT INTO quote_price_events(quote_id,price_cents,published_at,actor_id,source) VALUES(?,?,?,?,?)').run(id,priceCents,publishedAt,'fixture','fictional-test');
   });
   async function openAdmin() {
@@ -83,6 +84,35 @@ test('微信新用户无需邀请码，审核前不能看价；原核验管理�
   const exposed=JSON.stringify(board);for(const field of ['openid','merchantId','password_hash','targetQty','remainingQty','archived-order'])assert.equal(exposed.includes(field),false);
 });
 
+test('客户端报价列表、详情和走势使用同一收货条件，不补写原封或未激活', async t => {
+  const f = await fixture(t);
+  const defaults = commonDisplayConditions;
+  const raw = ['原封｜未激活', '含税（型号对应）', '配件齐全'];
+  f.seed({ id: 'q-active', specification: '激活含税', conditions: [], price: 262000, events: [['2026-11-13T06:00:00.000Z', 260000]] });
+  f.seed({ id: 'q-explicit', specification: '标准套装', conditions: raw });
+  f.seed({ id: 'q-stale-label', specification: '激活含税', conditions: ['拆封', '未激活', '配件齐全'] });
+  const { token } = await f.login('viewer');
+  const get = async path => isOk(await f.request('GET', path, undefined, token));
+  const { quotes } = await get('/quote-board');
+  const active = quotes.find(q => q.id === 'q-active');
+  assert.deepEqual(active.displayConditions, defaults);
+  assert.equal(active.priceCents, 262000);
+  assert.equal(active.specification, '激活含税');
+  assert.deepEqual(active.conditions, []);
+  assert.deepEqual((await get('/quote-board/q-active')).quote, active);
+  const history = await get('/quote-board/q-active/history');
+  assert.deepEqual(history.quote, active);
+  assert.equal(history.points[0].priceCents, 260000);
+  const expected = ['原封', '未激活', ...defaults.slice(0, -1), '配件齐全', defaults.at(-1)];
+  assert.deepEqual(quotes.find(q => q.id === 'q-explicit').displayConditions, expected);
+  assert.deepEqual(quotes.find(q => q.id === 'q-explicit').conditions, raw);
+  assert.deepEqual(quotes.find(q => q.id === 'q-stale-label').displayConditions, ['拆封', ...expected.slice(2)]);
+  await f.openAdmin();
+  const adminBoard = isOk(await f.request('GET', '/admin/board', undefined, undefined, undefined, f.adminCookie()));
+  assert.deepEqual(adminBoard.quotes.find(q => q.id === 'q-explicit').conditions, raw);
+  assert.equal(Object.hasOwn(adminBoard.quotes[0], 'displayConditions'), false);
+});
+
 test('登录只接受 code，不能通过角色昵称或旧邀请授予管理员',async t=>{
   const f=await fixture(t);
   for(const extra of [{roles:['admin']},{isAdmin:true},{nickname:'管理员'},{phone:'123'},{inviteToken:'fake'},{portal:'internal'}])assert.equal((await f.request('POST','/auth/wechat',{code:'viewer',...extra})).status,400);
@@ -97,28 +127,63 @@ test('权限每次从后端读取；过期、撤销绑定及退出登录立即�
   assert.equal((await f.edit('PATCH','/quote-board/q-a',{priceCents:12000,status:'receiving',version:1},a.token,'save-demoted')).status,401);
   assert.equal(isOk(await f.request('GET','/me',undefined,a.token)).user.status,'approved');
   const v=await f.login('viewer');isOk(await f.request('POST','/auth/logout',{},v.token));assert.equal((await f.request('GET','/quote-board',undefined,v.token)).status,401);
-  f.time('2026-11-15T08:00:00.000Z');assert.equal((await f.request('GET','/quote-board',undefined,a.token)).status,401);
+  f.time(new Date(Date.parse(a.expiresAt)+1).toISOString());assert.equal((await f.request('GET','/quote-board',undefined,a.token)).status,401);
 });
 
 test('仅展示已配置的全部采销，不按品牌过滤、不透露配置其他字段',async t=>{
   const f=await fixture(t);f.seed({brand:'品牌甲'});f.seed({id:'q-b',brand:'品牌乙'});
   f.inspect(db=>db.prepare('INSERT INTO quote_settings VALUES(?,?)').run('contacts',JSON.stringify([{id:'x',name:'虚构测试采销甲',brands:['品牌甲'],wechat:'FICTIONAL_CONTACT_A',private:'secret'},{id:'y',name:'虚构测试采销乙',brands:['品牌乙'],wechat:'FICTIONAL_CONTACT_B'}])));
-  const v=await f.login('viewer');const b=isOk(await f.request('GET','/quote-board',undefined,v.token));assert.equal(b.contacts.length,2);assert.equal(b.contactsConfigured,true);assert.equal(b.contacts[0].private,undefined);assert.deepEqual(b.brands,['佳能','尼康','适马','索尼','品牌乙','品牌甲'].sort().map(name=>({id:name,name})));
+  const v=await f.login('viewer');const b=isOk(await f.request('GET','/quote-board',undefined,v.token));assert.equal(b.contacts.length,2);assert.equal(b.contactsConfigured,true);assert.equal(b.contacts[0].private,undefined);
 });
 
 test('佳能尼康适马索尼没有报价也返回；保留任意旧品牌且不生成虚构产品',async t=>{
   const f=await fixture(t),v=await f.login('viewer');
   const empty=isOk(await f.request('GET','/quote-board',undefined,v.token));
-  const requested=['佳能','尼康','适马','索尼'];
-  assert.deepEqual(empty.brands,requested.slice().sort().map(name=>({id:name,name})));
+  const requested=['佳能','尼康','索尼','适马'];
+  assert.deepEqual(empty.brands,requested.map(name=>({id:name,name,modelCount:0})));
   assert.deepEqual(empty.quotes,[]);
   f.seed({id:'existing-canon',brand:'佳能'});f.seed({id:'existing-other',brand:'已有其他品牌'});
   const before=f.inspect(db=>db.prepare('SELECT * FROM quote_catalog ORDER BY id').all());
   const board=isOk(await f.request('GET','/quote-board',undefined,v.token));
-  assert.deepEqual(board.brands,[...requested,'已有其他品牌'].sort().map(name=>({id:name,name})));
+  assert.deepEqual(board.brands.map(brand=>[brand.id,brand.modelCount]),[
+    ['佳能',1],['已有其他品牌',1],['尼康',0],['索尼',0],['适马',0]
+  ]);
   assert.equal(board.quotes.length,2);
   assert.deepEqual(f.inspect(db=>db.prepare('SELECT * FROM quote_catalog ORDER BY id').all()),before);
   assert.equal(f.inspect(db=>db.prepare('SELECT COUNT(*) n FROM quote_price_events').get()).n,0);
+});
+
+test('小程序和网页管理后台按已发布的不同型号数排序，下架或重发后同时更新', async t => {
+  const f = await fixture(t);
+  f.seed({ id: 'dji-phone', brand: 'DJI', model: 'Mini 2', specification: '手机版' });
+  f.seed({ id: 'dji-camera', brand: 'DJI', model: 'Mini 2', specification: '相机版' });
+  f.seed({ id: 'dji-pocket', brand: 'DJI', model: 'Pocket 3', status: 'full' });
+  f.seed({ id: 'insta-one', brand: 'Insta360', model: 'X4' });
+  f.seed({ id: 'insta-two', brand: 'Insta360', model: 'X5' });
+  f.seed({ id: 'canon-one', brand: '佳能', model: 'EOS R5' });
+  f.seed({ id: 'canon-two', brand: '佳能', model: 'EOS R6' });
+  f.seed({ id: 'canon-three', brand: '佳能', model: 'EOS R7', status: 'full' });
+  const viewer = await f.login('viewer');
+  const admin = await f.login('admin');
+  const board = async () => isOk(await f.request('GET', '/quote-board', undefined, viewer.token));
+  const fromAdmin = async (method, path, body) =>
+    isOk(await f.request(method, path, body, undefined, undefined, f.adminCookie()));
+  const rank = brands => brands.map(({ id, modelCount }) => [id, modelCount]);
+  const published = [['佳能', 3], ['DJI', 2], ['Insta360', 2], ['尼康', 0], ['索尼', 0], ['适马', 0]];
+  const assertPublishedRanking = async expected => {
+    const { brands } = await board();
+    assert.deepEqual(rank(brands), expected);
+    assert.deepEqual((await fromAdmin('GET', '/admin/board')).brands, brands);
+  };
+
+  await assertPublishedRanking(published);
+  isOk(await f.edit('DELETE', '/quote-board/canon-three/model', undefined, admin.token));
+  await assertPublishedRanking([
+    ['DJI', 2], ['Insta360', 2], ['佳能', 2], ['尼康', 0], ['索尼', 0], ['适马', 0]
+  ]);
+  const { drafts: [draft] } = await fromAdmin('GET', '/admin/drafts');
+  await fromAdmin('POST', '/admin/drafts/' + draft.id + '/publish', {});
+  await assertPublishedRanking(published);
 });
 
 test('同型号不拆组；组内收货优先，全收满组最后；调价排序不受状态切换影响',async t=>{
@@ -204,7 +269,8 @@ test('真正多连接 SQLite 并发幂等保存只产生一次有效操作',asyn
 
 test('重启保留报价、状态、审计与历史，刷新不会改变更新时间',async t=>{
   const f=await fixture(t);f.seed();const a=await f.login('admin');const saved=isOk(await f.edit('PATCH','/quote-board/q-a',{priceCents:12345,status:'full',version:1},a.token,'persist-save')).quote;
-  await f.restart();const b=isOk(await f.request('GET','/quote-board',undefined,a.token));assert.deepEqual(b.quotes[0],saved);
+  await f.restart();const b=isOk(await f.request('GET','/quote-board',undefined,a.token));
+  assert.deepEqual(b.quotes[0],{...saved,displayConditions:['虚构未激活条件',...commonDisplayConditions]});
   f.time('2026-11-14T09:30:00.000Z');for(let n=0;n<3;n++)assert.equal(isOk(await f.request('GET','/quote-board',undefined,a.token)).quotes[0].updatedAt,saved.updatedAt);
   assert.equal(isOk(await f.request('GET','/quote-board/q-a/history',undefined,a.token)).points[0].priceCents,12345);
   assert.equal(f.inspect(db=>db.prepare('SELECT count(*) n FROM quote_audit').get()).n,1);
@@ -217,7 +283,7 @@ test('旧交易/上传/同步路由不可用，生产拒绝外部系统及隔离
   validateQuoteEnvironment({LC_BUSINESS_MODE:'quotes'});
   assert.throws(()=>validateQuoteEnvironment({NODE_ENV:'production',LC_DATA_DIR:f.dir}),/网页后台/);
   const source=readFileSync(new URL('../quote-server.mjs',import.meta.url),'utf8');assert.equal(source.includes('setInterval('),false);assert.equal(source.includes("from './server.mjs'"),false);assert.equal(source.includes("from './service.mjs'"),false);
-  assert.deepEqual(isOk(await f.request('GET','/health')),{ok:true,mode:'quotes',version:'0.9.1',externalBusinessSync:false});
+  assert.deepEqual(isOk(await f.request('GET','/health')),{ok:true,mode:'quotes',version:'0.9.7',externalBusinessSync:false});
 });
 
 test('HTTP 错误明确且不伪装成功，未知凭据、未知报价与超大输入正确拒绝',async t=>{
@@ -301,7 +367,7 @@ test('重新添加同名型号后，旧报价链接和删除重试仍指向原�
   const added = isOk(await f.edit('POST', '/quote-board', quote, admin.token, 'recreated-model')).quote;
   assert.notEqual(added.id, original.id);
   assert.deepEqual(isOk(await f.edit('DELETE', path, undefined, admin.token)), archived);
-  assert.deepEqual(isOk(await f.request('GET', '/quote-board', undefined, admin.token)).quotes, [added]);
+  assert.deepEqual(isOk(await f.request('GET', '/quote-board', undefined, admin.token)).quotes, [{ ...added, displayConditions: commonDisplayConditions }]);
   assert.equal((await f.request('GET', '/quote-board/' + original.id + '/history', undefined, admin.token)).status, 404);
 });
 
@@ -326,7 +392,7 @@ test('固定现款含税含运不区分报价身份，旧含票与含税等价�
   f.inspect(db=>db.prepare('UPDATE quote_catalog SET conditions=? WHERE id=?').run('["未激活","含票"]','legacy-invoice'));
   const before=f.inspect(db=>({quote:db.prepare('SELECT * FROM quote_catalog WHERE id=?').get('legacy-invoice'),events:db.prepare('SELECT * FROM quote_price_events WHERE quote_id=?').all('legacy-invoice')}));
   const admin=await f.login('admin'),body={brand:'虚构品牌',model:'虚构型号',specification:'标准套装',priceCents:12000,status:'receiving'};
-  const variants=[['未激活'],['未激活','含税'],['未激活','现款','含票','含税','含运'],[' 未激活 ','　现款　',' 含税 ','　含运　']];
+  const variants=[['未激活'],['主收型号','未激活'],['未激活','含税'],['未激活','现款','含票','含税','含运'],[' 未激活 ','　现款　',' 含税 ','　含运　']];
   for(const [index,conditions] of variants.entries()){
     const response=await f.edit('POST','/quote-board',{...body,conditions},admin.token,'global-terms-'+index);
     assert.equal(response.status,409);assert.equal(response.body.error.code,'QUOTE_EXISTS');assert.equal(response.body.error.existingQuoteId,'legacy-invoice');
@@ -344,7 +410,9 @@ test('新增规格复用同品牌型号写法，全角大小写及空格差异�
   const f=await fixture(t);f.seed({id:'original',brand:'DJI',model:'Osmo Pocket',specification:'虚构标准套装'});const admin=await f.login('admin');
   const created=isOk(await f.edit('POST','/quote-board',{brand:'ｄｊｉ',model:' osmo   pocket ',specification:'虚构全能套装',conditions:['虚构含税'],priceCents:20000,status:'receiving'},admin.token,'same-model-other-spec')).quote;
   assert.equal(created.brand,'DJI');assert.equal(created.model,'Osmo Pocket');assert.equal(created.specification,'虚构全能套装');assert.notEqual(created.id,'original');
-  const board=isOk(await f.request('GET','/quote-board',undefined,admin.token));assert.deepEqual(board.brands,['DJI','佳能','尼康','适马','索尼'].sort().map(name=>({id:name,name})));assert.deepEqual([...new Set(board.quotes.map(q=>q.model))],['Osmo Pocket']);
+  const board=isOk(await f.request('GET','/quote-board',undefined,admin.token));
+  assert.deepEqual(board.brands[0],{id:'DJI',name:'DJI',modelCount:1});
+  assert.deepEqual([...new Set(board.quotes.map(q=>q.model))],['Osmo Pocket']);
   const original=isOk(await f.request('GET','/quote-board/original/history',undefined,admin.token));assert.equal(original.quote.specification,'虚构标准套装');assert.deepEqual(original.points,[]);
   assert.equal(isOk(await f.request('GET','/quote-board/'+created.id+'/history',undefined,admin.token)).points[0].priceCents,20000);
 });

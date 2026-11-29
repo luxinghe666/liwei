@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
-import { ADMIN_PERMISSIONS, createQuoteAdminAuth, hashAdminPassword } from '../quote-admin-auth.mjs';
+import { ADMIN_PERMISSIONS, OWNER_BOOTSTRAP_PERMISSIONS, createQuoteAdminAuth, hashAdminPassword } from '../quote-admin-auth.mjs';
 import { createQuoteHttpServer } from '../quote-server.mjs';
 import { createQuoteService, initializeQuoteSchema } from '../quote-service.mjs';
 
@@ -14,7 +14,7 @@ const wechatConfig = { appId: 'wx1111111111111111', appSecret: 'isolated-test-on
 const ownerPassword = 'fixture-owner-roster-password';
 const editorPassword = 'fixture-editor-roster-password';
 
-function fixture(t, { fromVersion = '0.8.3' } = {}) {
+function fixture(t, { fromVersion = '0.8.3', oldPermissions = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'quote-admin-roster-'));
   const dbPath = join(dir, 'longcheng.sqlite');
   let service, server;
@@ -31,7 +31,7 @@ function fixture(t, { fromVersion = '0.8.3' } = {}) {
       db.prepare('INSERT INTO wechat_identities VALUES(?,?,?,?)').run(wechatConfig.appId, 'openid_' + id, id, date);
       db.prepare(`INSERT INTO quote_admin_accounts
         (user_id,username,password_hash,permissions,revision,can_manage_accounts,legacy_role_required) VALUES(?,?,?,?,1,?,1)`)
-        .run(id, id, hashAdminPassword(password), JSON.stringify(ADMIN_PERMISSIONS), Number(id === 'owner'));
+        .run(id, id, hashAdminPassword(password), JSON.stringify(oldPermissions ? OWNER_BOOTSTRAP_PERMISSIONS : ADMIN_PERMISSIONS), Number(id === 'owner'));
     }
     db.prepare("INSERT INTO quote_settings VALUES ('admin-accounts-initialized','true')").run();
     db.prepare("INSERT INTO quote_applications VALUES ('editor','approved','',1,?)").run(date);
@@ -96,7 +96,7 @@ test('负责人可管理旧网页管理员，停用和改权即时退出旧会�
     { userId: 'editor', username: 'editor', displayName: '', permissions: ADMIN_PERMISSIONS, enabled: true, revision: 1, canManageAccounts: false }
   ]);
 
-  const minimal = { currentPassword: ownerPassword, revision: 1, permissions: ['settings'], enabled: true };
+  const minimal = { currentPassword: ownerPassword, revision: 1, permissions: ['settings'], enabled: true, permissionSchema: 2 };
   const patch = (path, body, cookie = owner) => f.call(path, { method: 'PATCH', cookie, body });
   assert.equal((await patch(editorPath, minimal, editor)).status, 403);
   assert.equal((await patch(roster + '/owner', { ...minimal, enabled: false })).body.error.code, 'ADMIN_OWNER_PROTECTED');
@@ -183,4 +183,22 @@ test('旧账号补填姓名后历史日志按当前姓名显示，原账号权�
   const restoredOwner = await f.signedIn('owner', ownerPassword);
   const restored = await f.call('/admin/accounts', { cookie: restoredOwner });
   assert.deepEqual(restored.body.accounts.map(account => account.displayName), ['郭负责人', '袁编辑']);
+});
+
+test('only the existing owner inherits content access, and older native editors preserve a delegated content grant', async t => {
+  const f = fixture(t, { oldPermissions: true });
+  const owner = await f.signedIn('owner', ownerPassword);
+  const editor = await f.signedIn('editor', editorPassword);
+  assert.equal((await f.call('/admin/home-content', { cookie: owner })).status, 200);
+  assert.equal((await f.call('/admin/home-content', { cookie: editor })).status, 403);
+  const update = values => f.call('/admin/accounts/editor', { cookie: owner, method: 'PATCH',
+    body: { currentPassword: ownerPassword, enabled: true, ...values } });
+  const grant = await update({ revision: 1, permissions: ['quotes', 'content'], permissionSchema: 2 });
+  assert.equal(grant.status, 200);
+  const legacy = await update({ revision: grant.body.account.revision, permissions: ['settings'] });
+  assert.equal(legacy.status, 200);
+  assert.deepEqual(legacy.body.account.permissions, ['settings', 'content']);
+  const revoked = await update({ revision: legacy.body.account.revision, permissions: ['settings'], permissionSchema: 2 });
+  assert.equal(revoked.status, 200);
+  assert.deepEqual(revoked.body.account.permissions, ['settings']);
 });

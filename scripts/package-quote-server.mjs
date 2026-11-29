@@ -5,12 +5,14 @@ import { spawnSync } from 'node:child_process';
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { adminWebAssets } from '../backend/quote-web-assets.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const runtimeFiles = ['backend/quote-server.mjs', 'backend/quote-service.mjs', 'backend/quote-access.mjs', 'backend/quote-admin-auth.mjs', 'backend/wechat.mjs', 'backend/wechat-phone.mjs'];
+const runtimeFiles = ['apps/miniprogram-shared/lib/home-content.json', 'apps/miniprogram-shared/lib/package.json', 'apps/miniprogram-shared/lib/quote-brands.js', 'backend/quote-web-assets.mjs', 'backend/quote-server.mjs', 'backend/quote-service.mjs', 'backend/quote-access.mjs', 'backend/quote-admin-auth.mjs', 'backend/wechat.mjs', 'backend/wechat-phone.mjs'];
 const deployFiles = ['deploy/Dockerfile.quotes', 'deploy/compose.quotes.yaml'];
-const webFiles = ['apps/quote-admin/index.html', 'apps/quote-admin/admin.css', 'apps/quote-admin/admin.js', 'apps/miniprogram-shared/assets/brand-golden-dragon.png'];
-const sourceFiles = [...runtimeFiles, ...deployFiles, ...webFiles].sort();
+const webFiles = [...adminWebAssets.values()].map(([file]) => file);
+const applicationFiles = [...new Set([...runtimeFiles, ...webFiles])];
+const sourceFiles = [...applicationFiles, ...deployFiles].sort();
 const archiveName = 'longcheng-quote-server.tar.gz';
 const hash = value => createHash('sha256').update(value).digest('hex');
 function command(name, args, options = {}) {
@@ -25,7 +27,7 @@ async function plain(path, directory = false) {
 }
 
 async function inspectSources() {
-  for (const dir of ['backend', 'deploy', 'apps', 'apps/quote-admin', 'apps/miniprogram-shared', 'apps/miniprogram-shared/assets']) await plain(join(root, dir), true);
+  for (const dir of ['backend', 'deploy', 'apps', 'apps/quote-admin', 'apps/miniprogram-shared', 'apps/miniprogram-shared/lib', 'apps/miniprogram-shared/assets', 'apps/miniprogram-shared/assets/quote-brands']) await plain(join(root, dir), true);
   const files = [];
   for (const file of sourceFiles) {
     await plain(join(root, file));
@@ -80,7 +82,7 @@ async function main() {
       if (hash(await readFile(destination)) !== files.find(entry => entry.path === file).sha256) throw new Error('Source changed while packaging; rerun after committing it');
     }
     if (git(['rev-parse', 'HEAD']) !== sourceCommit || git(['status', '--porcelain', '--', 'package.json', 'scripts/package-quote-server.mjs', ...sourceFiles])) throw new Error('Source provenance changed while packaging; commit and rerun');
-    const dockerignore = ['**', '!backend/', ...runtimeFiles.map(file => '!' + file), '!deploy/', '!deploy/Dockerfile.quotes', '!apps/', '!apps/quote-admin/', '!apps/miniprogram-shared/', '!apps/miniprogram-shared/assets/', ...webFiles.map(file => '!' + file)].join('\n') + '\n';
+    const dockerignore = ['**', '!backend/', '!deploy/', '!deploy/Dockerfile.quotes', '!apps/', '!apps/quote-admin/', '!apps/miniprogram-shared/', '!apps/miniprogram-shared/lib/', '!apps/miniprogram-shared/assets/', '!apps/miniprogram-shared/assets/quote-brands/', ...applicationFiles.map(file => '!' + file)].join('\n') + '\n';
     await writeFile(join(sourceRoot, '.dockerignore'), dockerignore, { mode: 0o644 });
     const manifest = { ...info, candidateOnly: true, builtAt: new Date().toISOString(),
       dependencyNote: 'Includes standalone admin web assets and the reused official WeChat identity and phone providers. Admin credentials are supplied at runtime.',

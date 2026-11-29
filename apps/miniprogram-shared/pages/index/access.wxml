@@ -25,25 +25,7 @@
         <template is="quotePrivacyNotice"/>
         <button class="button primary access-primary" bindtap="authorizeProfile" loading="{{profileAction === 'privacy'}}" disabled="{{!!profileAction}}">同意并继续</button>
       </block>
-      <form wx:else bindsubmit="prepareApplication">
-        <view class="access-avatar-row">
-          <button class="access-avatar" open-type="chooseAvatar" bindchooseavatar="chooseAvatar" loading="{{profileAction === 'avatar'}}" disabled="{{!!profileAction}}" aria-label="选择头像（可选）">
-            <image wx:if="{{account.avatarDataUrl}}" class="access-avatar-image" src="{{account.avatarDataUrl}}" mode="aspectFill"/>
-            <view wx:else class="access-avatar-placeholder" aria-hidden="{{true}}"><view class="mine-person-head"></view><view class="mine-person-body"></view></view>
-          </button>
-          <view class="access-avatar-copy"><view>选择头像（可选）</view><view class="access-small">点击头像选择，跳过也可以申请</view></view>
-        </view>
-        <view class="access-field">
-          <label class="access-field-label" for="quote-applicant-nickname">昵称</label>
-          <input id="quote-applicant-nickname" class="access-input" type="nickname" name="nickname" maxlength="64" placeholder="填写本小程序显示昵称" value="{{draftNickname === null ? account.nickname : draftNickname}}" bindinput="changeNickname" bindnicknamereview="reviewNickname"/>
-        </view>
-        <view class="access-field">
-          <view class="access-field-label">手机号</view>
-          <view wx:if="{{account.phoneMasked}}" class="access-phone-ok">{{account.phoneMasked}}<text>微信已核验</text></view>
-          <button wx:else class="button access-phone" open-type="getPhoneNumber" bindgetphonenumber="authorizePhone" loading="{{profileAction === 'phone'}}" disabled="{{!!profileAction}}">通过微信授权手机号</button>
-        </view>
-        <button class="button primary access-primary" form-type="submit" loading="{{profileAction === 'nickname'}}" disabled="{{!!profileAction}}">核对资料并继续</button>
-      </form>
+      <button wx:else class="button primary access-primary" bindtap="openApplication">填写看价申请</button>
       <view wx:if="{{profileError}}" class="error-box access-error">{{profileError}}</view>
     </block>
     <block wx:elif="{{account.status === 'pending'}}">
@@ -65,37 +47,87 @@
   </view>
 </template>
 
-<template name="quoteContacts">
-  <view wx:if="{{contacts.length}}" class="card contacts">
-    <view class="section-title">联系采销</view>
-    <view wx:for="{{contacts}}" wx:key="id" class="contact-row">
-      <view class="contact-info">
-        <view class="contact-title">{{item.name}}<text class="contact-brands">{{item.brands}}</text></view>
-        <view class="contact-wechat">微信：{{item.wechat}}</view>
-      </view>
-      <button class="copy-button" data-id="{{item.id}}" bindtap="copyContact">复制</button>
+<template name="cardCopyButton">
+  <button size="mini" class="copy-button {{copied ? 'contact-copied' : ''}}" data-copy-kind="{{kind}}" data-id="{{contactId}}" bindtap="copyCardValue" hover-class="copy-button-pressed" aria-label="{{copied ? target + '已复制' : '复制' + target}}">
+    <view class="contact-copy-icon" aria-hidden="{{true}}">
+      <view class="contact-copy-sheets"></view>
+      <view class="contact-copy-check"></view>
     </view>
+    <text>{{copied ? '已复制' : '复制'}}</text>
+  </button>
+</template>
+
+<template name="quoteContacts">
+  <view wx:for="{{contacts}}" wx:key="id" class="card copy-card contacts">
+    <view wx:if="{{index === 0 && contactSheenVisible && !copiedContactId}}" class="contact-sheen" aria-hidden="{{true}}"></view>
+    <view wx:if="{{copiedContactId === item.id}}" class="contact-sheen" aria-hidden="{{true}}"></view>
+    <view class="copy-card-heading">
+      <view class="section-title">{{index === 0 ? (heading || '联系采销') : item.name}}</view>
+      <template is="cardCopyButton" data="{{kind: 'contact', contactId: item.id, copied: copiedContactId === item.id, target: item.name + '的微信号'}}"/>
+    </view>
+    <view class="contact-info">
+      <view wx:if="{{index === 0 || item.brands}}" class="contact-title"><text wx:if="{{index === 0}}">{{item.name}}</text><text wx:if="{{item.brands}}" class="contact-brands">{{item.brands}}</text></view>
+      <view class="contact-wechat">微信：{{item.wechat}}</view>
+    </view>
+  </view>
+  <view wx:if="{{!contacts.length && heading}}" class="card copy-card contacts">
+    <view class="copy-card-heading"><view class="section-title">{{heading}}</view></view>
+    <view class="contact-empty muted">{{!authenticated ? '登录后可查看采销信息' : (accessChecked ? '暂无采销联系人' : '采销信息暂未加载')}}</view>
   </view>
 </template>
 
 <template name="quoteApplication">
-  <view class="history-overlay" catchtouchmove="stopEvent" bindtap="closeApplication">
-    <view class="history-panel access-panel" catchtap="stopEvent">
+  <view class="history-overlay access-overlay">
+    <view class="access-backdrop" catchtouchmove="stopEvent" bindtap="closeApplication" aria-hidden="{{true}}"></view>
+    <view class="history-panel access-panel {{applicationStep === 'review' ? 'access-confirm-step' : 'access-profile-step'}}">
       <view class="history-heading">
-        <view class="section-title">申请查看报价</view>
+        <view class="section-title">{{applicationStep === 'review' ? '核对申请资料' : '申请查看报价'}}</view>
         <button class="close-history" bindtap="closeApplication" disabled="{{profileAction === 'apply'}}" aria-label="关闭申请">×</button>
       </view>
-      <view class="access-review">
-        <image wx:if="{{account.avatarDataUrl}}" class="access-avatar" src="{{account.avatarDataUrl}}" mode="aspectFill"/>
-        <view wx:else class="access-avatar access-avatar-placeholder" aria-hidden="{{true}}"><view class="mine-person-head"></view><view class="mine-person-body"></view></view>
-        <view class="access-review-values"><view class="access-review-name">{{account.nickname}}</view><view>{{account.phoneMasked}}</view></view>
-      </view>
-      <view class="access-description">提交后，授权管理员将使用这些资料核对身份、审核报价访问权限，并在必要时与你联系。</view>
-      <view wx:if="{{profileError}}" class="error-box access-error">{{profileError}}</view>
-      <view class="access-dialog-actions">
-        <button class="button access-secondary" bindtap="closeApplication" disabled="{{profileAction === 'apply'}}">暂不提交</button>
-        <button class="button primary" bindtap="submitApplication" loading="{{profileAction === 'apply'}}" disabled="{{profileAction === 'apply'}}">确认提交</button>
-      </view>
+      <scroll-view class="access-sheet-body" style="{{applicationContentHeight > 0 ? 'height:' + applicationContentHeight + 'px' : ''}}" scroll-y="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+        <view class="access-sheet-window">
+          <view class="access-step-track">
+            <view id="application-profile-content" class="access-step-content access-form-page" aria-hidden="{{applicationStep === 'review'}}">
+              <form id="quote-application-form" bindsubmit="prepareApplication">
+                <view class="access-avatar-row {{applicationErrors.avatar ? (applicationPulse === 2 ? 'field-shake-even' : 'field-shake-odd') : ''}}">
+                  <button class="access-avatar" open-type="chooseAvatar" bindchooseavatar="chooseAvatar" loading="{{profileAction === 'avatar'}}" disabled="{{!!profileAction || applicationStep === 'review'}}" aria-label="选择头像（可选）">
+                    <image wx:if="{{account.avatarDataUrl}}" class="access-avatar-image" src="{{account.avatarDataUrl}}" mode="aspectFill"/>
+                    <view wx:else class="access-avatar-placeholder" aria-hidden="{{true}}"><view class="mine-person-head"></view><view class="mine-person-body"></view></view>
+                  </button>
+                  <view class="access-avatar-copy"><view>选择头像（可选）</view><view class="access-small">点击头像选择，跳过也可以申请</view></view>
+                </view>
+                <view wx:if="{{applicationErrors.avatar}}" class="access-field-error" aria-role="alert">{{applicationErrors.avatar}}</view>
+                <view class="access-field {{applicationErrors.nickname ? (applicationPulse === 2 ? 'field-shake-even' : 'field-shake-odd') : ''}}">
+                  <label class="access-field-label" for="quote-applicant-nickname">昵称</label>
+                  <input id="quote-applicant-nickname" class="access-input" type="nickname" name="nickname" maxlength="64" placeholder="填写本小程序显示昵称" value="{{draftNickname === null ? account.nickname : draftNickname}}" disabled="{{!!profileAction || applicationStep === 'review'}}" bindinput="changeNickname" bindnicknamereview="reviewNickname"/>
+                  <view wx:if="{{applicationErrors.nickname}}" class="access-field-error" aria-role="alert">{{applicationErrors.nickname}}</view>
+                </view>
+                <view class="access-field {{applicationErrors.phone ? (applicationPulse === 2 ? 'field-shake-even' : 'field-shake-odd') : ''}}">
+                  <view class="access-field-label">手机号</view>
+                  <view wx:if="{{account.phoneMasked}}" class="access-phone-ok">{{account.phoneMasked}}<text>微信已核验</text></view>
+                  <button wx:else class="button access-phone" open-type="getPhoneNumber" bindgetphonenumber="authorizePhone" loading="{{profileAction === 'phone'}}" disabled="{{!!profileAction || applicationStep === 'review'}}">通过微信授权手机号</button>
+                  <view wx:if="{{applicationErrors.phone}}" class="access-field-error" aria-role="alert">{{applicationErrors.phone}}</view>
+                </view>
+                <view wx:if="{{profileError}}" class="access-field-error" aria-role="alert">{{profileError}}</view>
+                <button class="button primary access-primary" form-type="submit" loading="{{profileAction === 'nickname'}}" disabled="{{!!profileAction || applicationStep === 'review'}}">核对资料并继续</button>
+              </form>
+            </view>
+            <view id="application-review-content" class="access-step-content access-review-page" aria-hidden="{{applicationStep !== 'review'}}">
+              <view class="access-review">
+                <image wx:if="{{account.avatarDataUrl}}" class="access-avatar" src="{{account.avatarDataUrl}}" mode="aspectFill"/>
+                <view wx:else class="access-avatar access-avatar-placeholder" aria-hidden="{{true}}"><view class="mine-person-head"></view><view class="mine-person-body"></view></view>
+                <view class="access-review-values"><view class="access-review-name">{{account.nickname}}</view><view>{{account.phoneMasked}}</view></view>
+              </view>
+              <view class="access-description">提交后，授权管理员将使用这些资料核对身份、审核报价访问权限，并在必要时与你联系。</view>
+              <view wx:if="{{profileError}}" class="access-field-error" aria-role="alert">{{profileError}}</view>
+              <view class="access-dialog-actions">
+                <button class="button access-secondary" bindtap="editApplication" disabled="{{!!profileAction || applicationStep !== 'review'}}">修改资料</button>
+                <button class="button primary" bindtap="submitApplication" loading="{{profileAction === 'apply'}}" disabled="{{!!profileAction || applicationStep !== 'review'}}">确认提交</button>
+              </view>
+            </view>
+          </view>
+        </view>
+      </scroll-view>
     </view>
   </view>
 </template>

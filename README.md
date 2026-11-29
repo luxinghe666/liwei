@@ -1,6 +1,12 @@
-# 龍成明仓 · 第二版
+# 龍成明仓 · 收货报价系统
 
-独立收货报价系统。包含微信小程序正式工程源码、网页管理后台和 Node.js／SQLite 报价服务。源码基线为 0.9.1（3e26851）。
+| 端 | 源码版本 | 工程入口 |
+| --- | --- | --- |
+| 微信小程序 | 0.9.7 | [小程序源码](apps/miniprogram-shared/) |
+| 网页管理后台及报价服务 | 0.9.7 | [网页后台](apps/quote-admin/)、[服务端入口](backend/quote-server.mjs) |
+| 苹果管理后台 | 1.0.0（构建 6） | [Xcode 工程](apps/quote-admin-ios/LongchengQuoteAdmin.xcodeproj)、[运行说明](apps/quote-admin-ios/README.md) |
+
+三端共用 34 个预设品牌。行情品牌按已发布型号数排序，同一型号的多个规格只计一次。暂无报价的品牌按当前设备或浏览器的选用次数排序。
 
 ## 本地运行
 

@@ -4,6 +4,7 @@
     <view class="card mine-identity">
       <view class="mine-identity-main">
         <image wx:if="{{account.avatarDataUrl}}" class="mine-avatar" src="{{account.avatarDataUrl}}" mode="aspectFill" aria-hidden="{{true}}"/>
+        <image wx:elif="{{!authenticated}}" class="mine-avatar mine-brand-avatar" src="/assets/brand-golden-dragon.png" mode="aspectFill" aria-hidden="{{true}}"/>
         <view wx:else class="mine-avatar" aria-hidden="{{true}}">
           <view class="mine-person-head"></view>
           <view class="mine-person-body"></view>
@@ -12,8 +13,8 @@
           <view class="mine-name-row">
             <text class="mine-name">{{authenticated ? (account.nickname || '微信用户') : '未登录'}}</text>
           </view>
-          <view class="mine-brand">龍成明仓 · 行情报价</view>
-          <view wx:if="{{authenticated}}" class="mine-status"><view class="mine-status-dot"></view>已使用微信登录<text wx:if="{{account.phoneMasked}}">· {{account.phoneMasked}}</text></view>
+          <view wx:if="{{authenticated && account.status === 'approved'}}" class="mine-brand">已开通报价权限</view>
+          <view wx:if="{{authenticated}}" class="mine-status"><view class="mine-status-dot"></view>微信已登录<text wx:if="{{account.phoneMasked}}">· {{account.phoneMasked}}</text></view>
         </view>
       </view>
       <block wx:if="{{!authenticated}}">
@@ -24,21 +25,21 @@
     </view>
 
     <view class="mine-menu">
-      <button class="mine-menu-item" bindtap="openSettings" hover-class="mine-menu-pressed" aria-expanded="{{settingsOpen}}">
-        <view class="mine-icon mine-settings-icon" aria-hidden="{{true}}"></view>
-        <text class="mine-menu-label">设置</text>
-        <text class="mine-menu-value">{{themePreference === 'dark' ? '深色' : themePreference === 'light' ? '浅色' : '跟随系统'}}</text>
-        <text class="mine-chevron {{settingsOpen ? 'expanded' : ''}}" aria-hidden="{{true}}">›</text>
-      </button>
-      <view wx:if="{{settingsOpen}}" class="mine-appearance">
-        <text class="mine-appearance-label">外观</text>
-        <view class="theme-choices">
-          <button class="theme-choice {{themePreference === 'system' ? 'selected' : ''}}" data-theme="system" bindtap="selectTheme">跟随系统</button>
-          <button class="theme-choice {{themePreference === 'light' ? 'selected' : ''}}" data-theme="light" bindtap="selectTheme">浅色</button>
-          <button class="theme-choice {{themePreference === 'dark' ? 'selected' : ''}}" data-theme="dark" bindtap="selectTheme">深色</button>
+      <picker mode="selector" range="{{appearanceOptions}}" range-key="label" value="{{themeIndex}}" bindchange="selectTheme" aria-label="外观设置，当前{{appearanceOptions[themeIndex].label}}">
+        <view class="mine-menu-item" hover-class="mine-menu-pressed">
+          <view class="mine-icon mine-settings-icon" aria-hidden="{{true}}"></view>
+          <text class="mine-menu-label">外观设置</text>
+          <text class="mine-menu-value">{{appearanceOptions[themeIndex].label}}</text>
+          <text class="mine-chevron" aria-hidden="{{true}}">›</text>
         </view>
-      </view>
-      <button class="mine-menu-item mine-privacy" bindtap="openPrivacy" hover-class="mine-menu-pressed">
+      </picker>
+      <button class="mine-menu-item mine-menu-divider" bindtap="openCustomerService" hover-class="mine-menu-pressed" disabled="{{customerServiceBusy}}" aria-label="联系客服，打开企业微信客服会话">
+        <view class="mine-icon mine-service-icon" aria-hidden="{{true}}"></view>
+        <text class="mine-menu-label">联系客服</text>
+        <text class="mine-menu-value">企业微信</text>
+        <text class="mine-chevron" aria-hidden="{{true}}">›</text>
+      </button>
+      <button class="mine-menu-item mine-menu-divider" bindtap="openPrivacy" hover-class="mine-menu-pressed">
         <view class="mine-icon mine-privacy-icon" aria-hidden="{{true}}"></view>
         <text class="mine-menu-label">隐私保护指引</text>
         <text class="mine-chevron" aria-hidden="{{true}}">›</text>

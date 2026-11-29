@@ -274,3 +274,71 @@ test('采销资料和活动设置保存持久化并使用独立版本', async t 
   assert.deepEqual((await f.asAdmin('GET', '/admin/settings')).settings, settings);
   assert.doesNotMatch(JSON.stringify(await f.asAdmin('GET', '/admin/audit')), /Fictional-Wechat/);
 });
+
+test('小程序内容仅由内容管理员维护，访客可读取启用轮播，旧库和重启保留现有数据', async t => {
+  const f = fixture(t);
+  const publicPath = '/home-content', adminPath = '/admin/home-content';
+  const editor = { ...verifiedAdmin, permissions: ['content'] };
+  const save = value => f.request('PUT', adminPath, value, undefined, editor);
+  const initial = await f.ok('GET', publicPath);
+  assert.equal(initial.version, 0);
+  assert.deepEqual(initial.banners.map(b => b.id), ['brand', 'focus', 'guide', 'trade']);
+  assert.deepEqual(await f.ok('GET', adminPath, undefined, undefined, editor), initial);
+  const storedRow = () => f.inspect(db => db.prepare("SELECT data FROM quote_settings WHERE key='homeContent'").get());
+  assert.equal(storedRow(), undefined);
+  assert.equal((await f.request('GET', adminPath)).status, 401);
+  for (const method of ['GET', 'PUT']) {
+    const statsOnly = { ...verifiedAdmin, permissions: ['quotes', 'settings'] };
+    assert.equal((await f.request(method, adminPath, initial, undefined, statsOnly)).status, 403);
+  }
+  const beforeBoard = await f.asAdmin('GET', '/admin/board');
+  const updated = structuredClone(initial);
+  updated.shippingAddress = { address: '测试收货点', name: '测试', phone: '+86 00000000000' };
+  updated.customerService = { corpId: 'ww1234567890abcdef', url: 'https://work.weixin.qq.com/kfid/account-test?scene=home' };
+  updated.banners.reverse();
+  updated.banners[1].enabled = false;
+  updated.banners[2].action = 'contacts';
+  const parallel = await Promise.all([save(updated), save(updated)]);
+  assert.deepEqual(parallel.map(v => v.status).sort(), [200,409]);
+  const saved = parallel.find(v => v.status === 200).body;
+  assert.deepEqual(saved, { ...updated, version: 1 });
+  assert.equal((await save(saved)).body.version, 1);
+  assert.deepEqual((await f.ok('GET', publicPath)), { ...saved, banners: saved.banners.filter(b => b.enabled) });
+  assert.equal((await f.request('PUT', publicPath, saved)).status, 404);
+  const log = (await f.asAdmin('GET', '/admin/audit')).events.filter(entry => entry.action === 'home-content.update');
+  assert.equal(log.length, 1);
+  assert.deepEqual(log[0].after.fields, ['shippingAddress', 'customerService', 'banners']);
+  assert.equal(log[0].actorId, editor.userId);
+  assert.ok(!JSON.stringify(log).includes('测试收货点') && !JSON.stringify(log).includes('account-test'));
+  f.restart();
+  assert.deepEqual(await f.ok('GET', adminPath, undefined, undefined, editor), saved);
+  assert.deepEqual((await f.asAdmin('GET', '/admin/board')).quotes, beforeBoard.quotes);
+});
+
+test('小程序内容验证轮播、跳转、收货电话及企业微信公开链接，失败时不产生部分保存', async t => {
+  const f = fixture(t);
+  const editor = { ...verifiedAdmin, permissions: ['content'] };
+  const base = await f.ok('GET', '/home-content');
+  for (const bad of [
+    c => { c.banners = []; },
+    c => { c.banners.push(c.banners[0]); },
+    c => { c.banners.forEach(b => { b.enabled = false; }); },
+    c => { c.banners[0].image = '/admin/unknown.jpg'; },
+    c => { c.banners[0].action = 'https://example.invalid'; },
+    c => { c.banners[0].lines = ['']; },
+    c => { c.banners[0].enabled = 'true'; },
+    c => { c.banners[0].extra = 'test'; },
+    c => { c.shippingAddress.phone = 'abcdefg'; },
+    c => { c.customerService.corpId = 'invalid'; },
+    c => { c.customerService.url = 'https://work.weixin.qq.com.evil.test/kfid/account'; },
+    c => { c.customerService.url = 'https://work.weixin.qq.com/kfid/account?access_token=hidden'; },
+    c => { c.customerService.secret = 'hidden'; },
+    c => { c.version = -1; }
+  ]) {
+    const next = structuredClone(base); bad(next);
+    const response = await f.request('PUT', '/admin/home-content', next, undefined, editor);
+    assert.equal(response.body.error.code, 'INVALID_INPUT');
+  }
+  assert.deepEqual(await f.ok('GET', '/home-content'), base);
+  assert.equal((await f.asAdmin('GET', '/admin/audit')).events.filter(row => row.action === 'home-content.update').length, 0);
+});

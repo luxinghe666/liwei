@@ -4,12 +4,18 @@ import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createWechatProvider, wechatConfigFromEnv, WechatProviderError } from './wechat.mjs';
 import { createQuoteAccess, initializeQuoteAccessSchema } from './quote-access.mjs';
-import { ADMIN_PERMISSIONS } from './quote-admin-auth.mjs';
+import { OWNER_BOOTSTRAP_PERMISSIONS } from './quote-admin-auth.mjs';
+import { homeBannerFiles } from './quote-web-assets.mjs';
+import homeDefaults from '../apps/miniprogram-shared/lib/home-content.json' with { type: 'json' };
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const DAY = 86400000;
 const MAX_PRICE = 100000000;
 const CATALOG_BRANDS = ['佳能', '尼康', '适马', '索尼'];
+const BRAND_PRIORITY = new Map(['大疆', '影石', '佳能', '尼康', '索尼', '适马'].map((brand, index) => [brand, index]));
+const BRAND_LABELS = new Map([['dji', '大疆'], ['insta360', '影石']]);
+const brandLabel = name => BRAND_LABELS.get(name.toLowerCase()) ?? name;
+const brandPriority = label => BRAND_PRIORITY.get(label) ?? BRAND_PRIORITY.size;
 const canonical = value => Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']' : value && typeof value === 'object' ? '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}' : JSON.stringify(value);
 export class QuoteError extends Error {
   constructor(status, code, message, extra = {}) { super(message); this.status = status; this.code = code; this.extra = extra; }
@@ -22,6 +28,52 @@ function text(value, max) { return typeof value === 'string' && value.trim() && 
 function object(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 function knownFields(body, fields) { if (!object(body) || Object.keys(body).some(k => !fields.includes(k))) reject(400, 'INVALID_INPUT', '请求包含不支持的字段'); }
 function result(status, body) { return { status, body }; }
+const homeImages = new Set(homeBannerFiles.map(file => '/assets/' + file));
+function homeText(value, max, label) {
+  if (!text(value, max)) reject(400, 'INVALID_INPUT', label + '不能为空、包含控制字符或超过 ' + max + ' 字');
+  return value.trim();
+}
+function homeContentInput(body) {
+  knownFields(body, ['version', 'shippingAddress', 'customerService', 'banners']);
+  if (!Number.isSafeInteger(body.version) || body.version < 0) reject(400, 'INVALID_INPUT', '首页配置版本无效');
+  knownFields(body.shippingAddress, ['address', 'name', 'phone']);
+  const shippingAddress = {
+    address: homeText(body.shippingAddress.address, 300, '收货地址'),
+    name: homeText(body.shippingAddress.name, 50, '收件人'),
+    phone: homeText(body.shippingAddress.phone, 30, '收货电话')
+  };
+  if (!/^\+?[\d() -]+$/.test(shippingAddress.phone) || shippingAddress.phone.replace(/\D/g, '').length < 7) {
+    reject(400, 'INVALID_INPUT', '收货电话至少需要七位数字，可包含区号和分隔符');
+  }
+  knownFields(body.customerService, ['corpId', 'url']);
+  const customerService = {
+    corpId: homeText(body.customerService.corpId, 18, '企业 ID'),
+    url: homeText(body.customerService.url, 2048, '客服链接')
+  };
+  if (!/^(ww|wx)[0-9a-f]{16}$/i.test(customerService.corpId) ||
+      !/^https:\/\/work\.weixin\.qq\.com\/kf(?:id)?\/[A-Za-z0-9_-]+(?:\?[^\s#\\]+)?$/.test(customerService.url) ||
+      /secret|access_token/i.test(customerService.url)) reject(400, 'INVALID_INPUT', '请填写有效企业 ID 和企业微信生成的公开客服链接');
+  if (!Array.isArray(body.banners) || body.banners.length < 1 || body.banners.length > 12) {
+    reject(400, 'INVALID_INPUT', '首页轮播数量应为 1 至 12 张');
+  }
+  const ids = new Set();
+  const banners = body.banners.map(banner => {
+    knownFields(banner, ['id', 'title', 'lines', 'subtitle', 'cta', 'image', 'action', 'enabled']);
+    if (typeof banner.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(banner.id) || ids.has(banner.id)) {
+      reject(400, 'INVALID_INPUT', '轮播标识无效或重复');
+    }
+    ids.add(banner.id);
+    if (!Array.isArray(banner.lines) || banner.lines.length < 1 || banner.lines.length > 2 ||
+        !homeImages.has(banner.image) || !['quotes', 'contacts', 'rules'].includes(banner.action) || typeof banner.enabled !== 'boolean') {
+      reject(400, 'INVALID_INPUT', '请核对轮播标题行、配图、按钮跳转和显示状态');
+    }
+    return { id: banner.id, title: homeText(banner.title, 40, '轮播标题'), lines: banner.lines.map(line => homeText(line, 20, '标题行')),
+      subtitle: homeText(banner.subtitle, 80, '轮播副标题'), cta: homeText(banner.cta, 20, '按钮文字'),
+      image: banner.image, action: banner.action, enabled: banner.enabled };
+  });
+  if (!banners.some(banner => banner.enabled)) reject(400, 'INVALID_INPUT', '首页至少需要一张已启用的轮播');
+  return { version: body.version, shippingAddress, customerService, banners };
+}
 function metadata(body) {
   if (!text(body.brand, 80) || !text(body.model, 120)) reject(400, 'INVALID_INPUT', '品牌和型号不能为空或超过长度限制');
   const specification = body.specification ?? '', conditions = body.conditions ?? [];
@@ -31,9 +83,45 @@ function metadata(body) {
 }
 const identityPart = value => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 const GLOBAL_QUOTE_TERMS = new Set(['现款', '含票', '含税', '含运']);
+const DISPLAY_TERMS = ['未绑未锁', '非定制机', '非租赁机', '非国补', '淘天未销售'];
+const TAX_DISPLAY_TERM = '含税（型号对应）';
+const INACTIVE_LABEL = /(?:仅收|仅限|仅|尚|仍|从)?未(?:曾)?激活(?:未使用|未用)?/g;
+function withoutInactiveLabel(value) {
+  return value.replace(INACTIVE_LABEL, '').replace(/[（(]\s*[）)]/g, '').trim();
+}
+function isActivated(value) {
+  const label = withoutInactiveLabel(value);
+  return /已(?:经)?激活|激活(?:后?未使用|后?未用|使用过|过)|(?:^|[\s（(，、/]|仅(?:收|限)?)激活(?=$|[\s）)，、/]|含(?:税|票))/.test(label);
+}
+export function customerQuote(quote) {
+  const saved = quote.conditions.flatMap(value => value.split(/[|｜·]/)).map(value => value.trim()).filter(Boolean);
+  const active = isActivated(quote.specification) || isActivated(quote.model) || saved.some(isActivated);
+  const terms = (active ? saved.map(withoutInactiveLabel).filter(Boolean) : saved)
+    .filter(value => !GLOBAL_QUOTE_TERMS.has(value) && !/^含税[（(]型号对应[）)]$/.test(value));
+  const identityTerms = terms.filter(value => /原封|拆封|开封|未(?:曾)?激活/.test(value) || isActivated(value));
+  const extras = terms.filter(value => !identityTerms.includes(value));
+  return { ...quote, displayConditions: [...new Set([...identityTerms, ...DISPLAY_TERMS, ...extras, TAX_DISPLAY_TERM])] };
+}
+function rankPublishedBrands(brands, publishedGroups) {
+  const modelCounts = new Map();
+  for (const [{ brand }] of publishedGroups) {
+    modelCounts.set(brand, (modelCounts.get(brand) ?? 0) + 1);
+  }
+  return brands.map(brand => ({ ...brand, modelCount: modelCounts.get(brand.id) ?? 0 }))
+    .sort((a, b) => {
+      const aLabel = brandLabel(a.name), bLabel = brandLabel(b.name);
+      return b.modelCount - a.modelCount ||
+        brandPriority(aLabel) - brandPriority(bLabel) ||
+        aLabel.localeCompare(bLabel) || a.id.localeCompare(b.id);
+    });
+}
 // Confirmed global terms are not SKU distinctions. Compare only; never rewrite
 // stored conditions or merge existing quote IDs and their price histories.
-const quoteIdentity = value => canonical([identityPart(value.brand), identityPart(value.model), identityPart(value.specification), [...new Set(value.conditions.map(identityPart).filter(condition => !GLOBAL_QUOTE_TERMS.has(condition)))].sort()]);
+function quoteIdentity(value) {
+  const terms = value.conditions.map(identityPart)
+    .filter(condition => condition !== '主收型号' && !GLOBAL_QUOTE_TERMS.has(condition));
+  return canonical([identityPart(value.brand), identityPart(value.model), identityPart(value.specification), [...new Set(terms)].sort()]);
+}
 
 // Additive quote schema only. Existing transaction, legacy account and file tables stay intact.
 export function initializeQuoteSchema(db) {
@@ -82,6 +170,14 @@ export function initializeQuoteSchema(db) {
       enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
       display_name TEXT NOT NULL DEFAULT '' CHECK(length(display_name)<=32)
     );
+    CREATE TABLE IF NOT EXISTS quote_admin_sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES quote_admin_accounts(user_id),
+      account_revision INTEGER NOT NULL CHECK(account_revision>0),
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS quote_admin_sessions_expiry ON quote_admin_sessions(expires_at);
     CREATE TABLE IF NOT EXISTS quote_sessions (
       token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), app_id TEXT NOT NULL, openid TEXT NOT NULL,
       expires_at TEXT NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(app_id,openid) REFERENCES wechat_identities(app_id,openid)
@@ -122,7 +218,10 @@ export function createQuoteService(options = {}) {
   function readTx(fn) { db.exec('BEGIN'); try { const value = fn(); db.exec('COMMIT'); return value; } catch (error) { db.exec('ROLLBACK'); throw error; } }
   const access = createQuoteAccess({ db, reject, knownFields, text, clock, now, tx, config, phoneProvider: options.phoneProvider });
   const cleanupTimer = setInterval(() => {
-    try { access.cleanup(); } catch { options.onError?.({ code: 'QUOTE_ACTIVITY_CLEANUP_ERROR' }); }
+    try {
+      access.cleanup();
+      db.prepare('DELETE FROM quote_admin_sessions WHERE expires_at<=?').run(clock());
+    } catch { options.onError?.({ code: 'QUOTE_ACTIVITY_CLEANUP_ERROR' }); }
   }, 60000);
   cleanupTimer.unref();
   const readBoundUser = db.prepare(`SELECT u.roles FROM users u JOIN wechat_identities i ON i.user_id=u.id
@@ -141,8 +240,12 @@ export function createQuoteService(options = {}) {
     return account?.enabled !== 0 && (account?.legacy_role_required === 0 || hasLegacyAdminRole(row));
   }
   function persistedAdmin(row) {
-    return row && { userId: row.user_id, username: row.username, passwordHash: row.password_hash,
-      permissions: JSON.parse(row.permissions), canManageAccounts: row.can_manage_accounts === 1, revision: row.revision,
+    if (!row) return row;
+    const permissions = JSON.parse(row.permissions);
+    const owner = row.can_manage_accounts === 1;
+    if (owner && !permissions.includes('content')) permissions.push('content');
+    return { userId: row.user_id, username: row.username, passwordHash: row.password_hash,
+      permissions, canManageAccounts: owner, revision: row.revision,
       enabled: row.enabled === 1, displayName: row.display_name };
   }
   function openAdminAccounts(initialAccounts, ownerId) {
@@ -156,7 +259,7 @@ export function createQuoteService(options = {}) {
       if (!initialAccounts.length || initialAccounts.some(account => !isVerifiedAdmin(account.userId))) {
         throw new Error('管理员账号文件引用了未核验管理员或未配置账号');
       }
-      const eligible = initialAccounts.filter(account => ADMIN_PERMISSIONS.every(permission => account.permissions.includes(permission)));
+      const eligible = initialAccounts.filter(account => OWNER_BOOTSTRAP_PERMISSIONS.every(permission => account.permissions.includes(permission)));
       if (ownerId && !eligible.some(account => account.userId === ownerId)) throw new Error('管理员账号负责人须为已核验的全权限初始账号');
       const manager = ownerId || (eligible.length === 1 ? eligible[0].userId : null);
       for (const account of initialAccounts) add(account, account.userId === manager, true);
@@ -175,6 +278,23 @@ export function createQuoteService(options = {}) {
       return current;
     }
     return {
+      sessions: {
+        get: key => {
+          const row = db.prepare('SELECT * FROM quote_admin_sessions WHERE token_hash=?').get(key);
+          return row && { userId: row.user_id, revision: row.account_revision, until: row.expires_at };
+        },
+        delete: key => db.prepare('DELETE FROM quote_admin_sessions WHERE token_hash=?').run(key),
+        extend: (key, until, at) => db.prepare(`UPDATE quote_admin_sessions SET expires_at=max(expires_at,?)
+          WHERE token_hash=? AND expires_at>? RETURNING expires_at`).get(until, key, at)?.expires_at ?? null,
+        issue: (key, session, previousKey, at) => tx(() => {
+          db.prepare('DELETE FROM quote_admin_sessions WHERE expires_at<=?').run(at);
+          if (previousKey) db.prepare('DELETE FROM quote_admin_sessions WHERE token_hash=?').run(previousKey);
+          if (db.prepare('SELECT count(*) count FROM quote_admin_sessions').get().count >= 1000) return false;
+          db.prepare('INSERT INTO quote_admin_sessions VALUES(?,?,?,?,?)')
+            .run(key, session.userId, session.revision, session.until, at);
+          return true;
+        })
+      },
       byId: id => persistedAdmin(adminById.get(id)),
       byUsername: username => persistedAdmin(adminByUsername.get(username)),
       update: (expected, username, passwordHash) => tx(() => {
@@ -200,12 +320,16 @@ export function createQuoteService(options = {}) {
         checkOwner(expected);
         return db.prepare('SELECT * FROM quote_admin_accounts ORDER BY can_manage_accounts DESC,username').all().map(persistedAdmin);
       }),
-      manage: (expected, targetId, { revision, permissions, enabled }) => tx(() => {
+      manage: (expected, targetId, { revision, permissions, enabled, permissionSchema }) => tx(() => {
         const current = checkOwner(expected);
         const target = persistedAdmin(adminById.get(targetId));
         if (!target) reject(404, 'ADMIN_TARGET_NOT_FOUND', '管理员账号不存在');
         if (target.canManageAccounts) reject(403, 'ADMIN_OWNER_PROTECTED', '主账号权限和状态不可修改');
         if (target.revision !== revision) reject(409, 'VERSION_CONFLICT', '管理员设置已变更，请刷新后重试');
+        // Earlier native clients can only submit the original permission checkboxes.
+        if (!permissionSchema && target.permissions.includes('content') && !permissions.includes('content')) {
+          permissions = [...permissions, 'content'];
+        }
         const samePermissions = permissions.length === target.permissions.length && permissions.every(permission => target.permissions.includes(permission));
         if (samePermissions && enabled === target.enabled) return target;
         db.prepare('UPDATE quote_admin_accounts SET permissions=?,enabled=?,revision=revision+1 WHERE user_id=?')
@@ -236,11 +360,11 @@ export function createQuoteService(options = {}) {
     const token = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(headers.authorization || '')?.[1];
     if (!token) reject(401, 'UNAUTHORIZED', '请先微信登录');
     const tokenHash = sha(token);
-    const row = db.prepare(`SELECT u.id,s.openid FROM quote_sessions s JOIN users u ON u.id=s.user_id
+    const row = db.prepare(`SELECT u.id,s.openid,s.expires_at FROM quote_sessions s JOIN users u ON u.id=s.user_id
       JOIN wechat_identities i ON i.app_id=s.app_id AND i.openid=s.openid AND i.user_id=s.user_id
       WHERE s.token_hash=? AND s.expires_at>? AND s.app_id=?`).get(tokenHash, now(), config.appId || '');
     if (!row) reject(401, 'UNAUTHORIZED', '登录已过期，请重新微信登录');
-    return { user: { id: row.id }, tokenHash, openid: row.openid };
+    return { user: { id: row.id }, tokenHash, openid: row.openid, expiresAt: row.expires_at };
   }
   function approvedUser(headers) {
     const { user } = auth(headers);
@@ -274,7 +398,7 @@ export function createQuoteService(options = {}) {
         db.prepare('INSERT INTO wechat_identities(app_id,openid,user_id,created_at) VALUES(?,?,?,?)').run(config.appId, identity.openid, id, at);
         row = db.prepare('SELECT * FROM users WHERE id=?').get(id);
       }
-      const token = randomBytes(32).toString('base64url'), expiresAt = new Date(Date.parse(at) + 12 * 3600000).toISOString();
+      const token = randomBytes(32).toString('base64url'), expiresAt = new Date(Date.parse(at) + 30 * 24 * 3600000).toISOString();
       db.prepare('INSERT INTO quote_sessions VALUES(?,?,?,?,?,?)').run(sha(token), row.id, config.appId, identity.openid, expiresAt, at);
       return { token, expiresAt, user: { id: row.id } };
     }));
@@ -296,6 +420,23 @@ export function createQuoteService(options = {}) {
       WHERE c.id=? AND NOT EXISTS (SELECT 1 FROM quote_archive AS a WHERE a.quote_id=c.id)`).get(id);
     if (!row) reject(404, 'QUOTE_NOT_FOUND', '该报价不存在');
     return row;
+  }
+  function homeContent() {
+    const row = db.prepare("SELECT data FROM quote_settings WHERE key='homeContent'").get();
+    return row ? JSON.parse(row.data) : structuredClone(homeDefaults);
+  }
+  function saveHomeContent(actor, body) {
+    const next = homeContentInput(body);
+    return tx(() => {
+      const current = homeContent();
+      if (current.version !== next.version) reject(409, 'VERSION_CONFLICT', '小程序内容已被更新，请刷新后重新编辑');
+      const fields = ['shippingAddress', 'customerService', 'banners'].filter(key => canonical(current[key]) !== canonical(next[key]));
+      if (!fields.length) return current;
+      next.version++;
+      db.prepare("INSERT INTO quote_settings(key,data) VALUES('homeContent',?) ON CONFLICT(key) DO UPDATE SET data=excluded.data").run(JSON.stringify(next));
+      access.audit(actor, 'home-content.update', 'home-content', '', { version: current.version }, { version: next.version, fields });
+      return next;
+    });
   }
   function contacts() {
     const row = db.prepare("SELECT data FROM quote_settings WHERE key='contacts'").get();
@@ -335,7 +476,7 @@ export function createQuoteService(options = {}) {
   function me(id) {
     return { user: access.info(id), contacts: contacts(), heartbeatSeconds: access.activitySettings().settings.heartbeatSeconds };
   }
-  function board(readUser) {
+  function board(readUser, forCustomer = false) {
     return readTx(() => {
       const user = readUser();
       const at = now();
@@ -348,7 +489,10 @@ export function createQuoteService(options = {}) {
       const ordered = groupRows.flatMap(group => group.rows.sort((a, b) => Number(b.status === 'receiving') - Number(a.status === 'receiving') || b.priceChangedAt.localeCompare(a.priceChangedAt) || a.id.localeCompare(b.id)));
       const entries = contacts();
       const catalogBrands = db.prepare('SELECT DISTINCT brand FROM quote_catalog').all().map(row => row.brand);
-      return { user, contacts: entries, contactsConfigured: entries.length > 0, brands: [...new Set([...CATALOG_BRANDS, ...catalogBrands])].sort().map(brand => ({ id: brand, name: brand })), quotes: ordered, serverTime: at };
+      const brands = [...new Set([...CATALOG_BRANDS, ...catalogBrands])].sort().map(brand => ({ id: brand, name: brand }));
+      return { user, contacts: entries, contactsConfigured: entries.length > 0,
+        brands: rankPublishedBrands(brands, groups.values()),
+        quotes: forCustomer ? ordered.map(customerQuote) : ordered, serverTime: at };
     });
   }
   function history(id, authorize) {
@@ -361,7 +505,7 @@ export function createQuoteService(options = {}) {
       for (const event of rows) daily.set(beijingDay(event.published_at), event.price_cents);
       const points = []; let previous = null;
       for (const [date, priceCents] of daily) { const point = { date, priceCents, deltaCents: previous ? priceCents - previous.priceCents : null, previousDate: previous?.date || null }; points.push(point); previous = point; }
-      return { quote, points, from, to };
+      return { quote: customerQuote(quote), points, from, to };
     });
   }
   function adminQuoteOffset(query) {
@@ -545,6 +689,11 @@ export function createQuoteService(options = {}) {
     }
     const draft = /^\/api\/v1\/admin\/drafts\/([A-Za-z0-9_-]{1,128})\/publish$/.exec(path);
     if (draft && method === 'POST') return result(200, publishDraft(identify('quotes'), draft[1], body));
+    if (path === '/api/v1/admin/home-content') {
+      const actor = identify('content');
+      if (method === 'GET') return result(200, homeContent());
+      if (method === 'PUT') return result(200, saveHomeContent(actor, body));
+    }
     if (path === '/api/v1/admin/contacts') {
       const actor = identify('quotes');
       if (method === 'GET') return result(200, adminContacts());
@@ -580,12 +729,28 @@ export function createQuoteService(options = {}) {
       const method = request.method || 'GET', url = new URL(request.path || '/', 'http://localhost');
       const path = url.pathname.replace(/\/$/, ''), body = request.body ?? {};
       const headers = Object.fromEntries(Object.entries(request.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
-      if (method === 'GET' && ['/api/v1/health', '/health'].includes(path)) return result(200, { ok: true, mode: 'quotes', version: '0.9.1', externalBusinessSync: false });
+      if (method === 'GET' && ['/api/v1/health', '/health'].includes(path)) return result(200, { ok: true, mode: 'quotes', version: '0.9.7', externalBusinessSync: false });
+      if (method === 'GET' && path === '/api/v1/home-content') {
+        const content = homeContent();
+        return result(200, { ...content, banners: content.banners.filter(banner => banner.enabled) });
+      }
       if (path.startsWith('/api/v1/admin/')) {
         const reply = adminDispatch(request, method, path, body, headers, url.searchParams);
         if (reply) return reply;
       }
       if (method === 'POST' && path === '/api/v1/auth/wechat') return await login(body, request.ip);
+      if (method === 'POST' && path === '/api/v1/auth/session') {
+        knownFields(body, []);
+        return result(200, tx(() => {
+          const session = auth(headers);
+          let expiresAt = session.expiresAt;
+          if (Date.parse(expiresAt) - clock() <= 15 * 24 * 3600000) {
+            expiresAt = new Date(clock() + 30 * 24 * 3600000).toISOString();
+            db.prepare('UPDATE quote_sessions SET expires_at=max(expires_at,?) WHERE token_hash=?').run(expiresAt, session.tokenHash);
+          }
+          return { expiresAt, user: { id: session.user.id } };
+        }));
+      }
       if (method === 'POST' && path === '/api/v1/auth/logout') { const { tokenHash } = auth(headers); db.prepare('DELETE FROM quote_sessions WHERE token_hash=?').run(tokenHash); return result(200, { ok: true }); }
       if (path === '/api/v1/me' && method === 'GET') return result(200, readTx(() => me(auth(headers).user.id)));
       if (path === '/api/v1/me/profile' && method === 'POST') {
@@ -609,13 +774,13 @@ export function createQuoteService(options = {}) {
         return result(200, me(user.id));
       }
       if (path === '/api/v1/me/presence' && method === 'POST') return result(200, access.presence(auth(headers), body));
-      if (method === 'GET' && path === '/api/v1/quote-board') return result(200, board(() => approvedUser(headers)));
+      if (method === 'GET' && path === '/api/v1/quote-board') return result(200, board(() => approvedUser(headers), true));
       const match = /^\/api\/v1\/quote-board\/([A-Za-z0-9_-]{1,128})(\/history)?$/.exec(path);
       if (match && method === 'GET') {
         if (match[2]) return result(200, history(match[1], () => approvedUser(headers)));
         return result(200, readTx(() => {
           approvedUser(headers);
-          return { quote: publicQuote(quoteById(match[1])) };
+          return { quote: customerQuote(publicQuote(quoteById(match[1]))) };
         }));
       }
       // Legacy transaction/profile/upload/synchronization routes are not registered in this service.

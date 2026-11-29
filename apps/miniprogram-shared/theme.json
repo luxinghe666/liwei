@@ -1,14 +1,14 @@
 {
   "light": {
-    "navigationBackground": "#B92A22",
-    "navigationText": "white",
-    "pageBackground": "#F7F4EE",
+    "navigationBackground": "#EBECEE",
+    "navigationText": "black",
+    "pageBackground": "#EBECEE",
     "pullDownText": "dark"
   },
   "dark": {
-    "navigationBackground": "#211D1B",
+    "navigationBackground": "#151515",
     "navigationText": "white",
-    "pageBackground": "#141211",
+    "pageBackground": "#151515",
     "pullDownText": "light"
   }
 }

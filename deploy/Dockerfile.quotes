@@ -4,9 +4,11 @@ USER root
 WORKDIR /app
 RUN rm -rf /app/backend && mkdir -p /data && chown node:node /data
 # Exact runtime allowlist: no ERP worker, old transaction routes or signing clients.
-COPY --chown=node:node backend/quote-server.mjs backend/quote-service.mjs backend/quote-access.mjs backend/quote-admin-auth.mjs backend/wechat.mjs backend/wechat-phone.mjs ./backend/
+COPY --chown=node:node backend/quote-server.mjs backend/quote-service.mjs backend/quote-web-assets.mjs backend/quote-access.mjs backend/quote-admin-auth.mjs backend/wechat.mjs backend/wechat-phone.mjs ./backend/
 COPY --chown=node:node apps/quote-admin/index.html apps/quote-admin/admin.css apps/quote-admin/admin.js ./apps/quote-admin/
-COPY --chown=node:node apps/miniprogram-shared/assets/brand-golden-dragon.png ./apps/miniprogram-shared/assets/
+COPY --chown=node:node apps/miniprogram-shared/lib/home-content.json apps/miniprogram-shared/lib/package.json apps/miniprogram-shared/lib/quote-brands.js ./apps/miniprogram-shared/lib/
+COPY --chown=node:node apps/miniprogram-shared/assets/brand-golden-dragon.png apps/miniprogram-shared/assets/hero-walnut-dragon.jpg apps/miniprogram-shared/assets/hero-camera.jpg apps/miniprogram-shared/assets/hero-motion.jpg apps/miniprogram-shared/assets/hero-bulk-trade.jpg ./apps/miniprogram-shared/assets/
+COPY --chown=node:node apps/miniprogram-shared/assets/quote-brands/ ./apps/miniprogram-shared/assets/quote-brands/
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787 LC_DATA_DIR=/data LC_BUSINESS_MODE=quotes
 USER node
 EXPOSE 8787

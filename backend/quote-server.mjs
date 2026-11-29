@@ -9,12 +9,8 @@ import { wechatConfigFromEnv } from './wechat.mjs';
 import { createQuoteService, QuoteError } from './quote-service.mjs';
 import { createQuoteAdminAuth, QuoteAdminAuthError, readAdminAccounts } from './quote-admin-auth.mjs';
 
-const staticFiles = new Map([
-  ['/admin/', ['../apps/quote-admin/index.html', 'text/html; charset=utf-8']],
-  ['/admin/admin.css', ['../apps/quote-admin/admin.css', 'text/css; charset=utf-8']],
-  ['/admin/admin.js', ['../apps/quote-admin/admin.js', 'text/javascript; charset=utf-8']],
-  ['/admin/brand-golden-dragon.png', ['../apps/miniprogram-shared/assets/brand-golden-dragon.png', 'image/png']]
-]);
+import { adminWebAssets } from './quote-web-assets.mjs';
+
 const staticSecurity = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   'referrer-policy': 'no-referrer',
@@ -61,10 +57,10 @@ export function createQuoteHttpServer(service, { allowedOrigins = [], trustedPro
       if (pathname === '/admin' || pathname.startsWith('/admin/')) {
         if (!adminAuth || !['GET', 'HEAD'].includes(req.method)) return send(404, jsonError('NOT_FOUND', '页面不存在'));
         if (pathname === '/admin') return send(308, undefined, { location: '/admin/' });
-        const asset = staticFiles.get(pathname);
+        const asset = adminWebAssets.get(pathname);
         if (!asset) return send(404, jsonError('NOT_FOUND', '页面不存在'));
         const [file, type] = asset;
-        const content = await readFile(new URL(file, import.meta.url));
+        const content = await readFile(new URL('../' + file, import.meta.url));
         res.writeHead(200, { ...headers, ...staticSecurity, 'content-type': type, 'content-length': content.byteLength });
         return res.end(req.method === 'HEAD' ? undefined : content);
       }
@@ -84,6 +80,9 @@ export function createQuoteHttpServer(service, { allowedOrigins = [], trustedPro
         if (!adminLogin && !adminLogout) {
           adminUser = adminAuth.identity(req.headers);
           if (!adminUser) return send(401, jsonError('ADMIN_UNAUTHORIZED', '请先登录网页管理后台'));
+          const renewedCookie = adminAuth.renew(req.headers);
+          if (!renewedCookie) return send(401, jsonError('ADMIN_UNAUTHORIZED', '后台会话已失效，请重新登录'));
+          headers['set-cookie'] = renewedCookie;
         }
       } else {
         if (origin && origins.has(origin)) Object.assign(headers, { 'access-control-allow-origin': origin, vary: 'Origin', 'access-control-allow-headers': 'Authorization,Content-Type,Idempotency-Key', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS' });
@@ -92,6 +91,7 @@ export function createQuoteHttpServer(service, { allowedOrigins = [], trustedPro
       let limit = 16384;
       if (pathname.replace(/\/$/, '') === '/api/v1/me/avatar' && req.method === 'POST') limit = 384 * 1024;
       if (pathname.replace(/\/$/, '') === '/api/v1/admin/contacts' && req.method === 'PUT' && adminUser.permissions.includes('quotes')) limit = 2 * 1024 * 1024;
+      if (pathname.replace(/\/$/, '') === '/api/v1/admin/home-content' && req.method === 'PUT' && adminUser.permissions.includes('content')) limit = 64 * 1024;
       if (Number(req.headers['content-length']) > limit) return send(413, jsonError('BODY_TOO_LARGE', '请求体过大'), { connection: 'close' });
       let length = 0;
       const chunks = [];

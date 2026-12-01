@@ -15,7 +15,9 @@ if(!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('LC_P
 const origin='http://127.0.0.1:'+port;
 mkdirSync(dir,{recursive:true,mode:0o700});
 writeFileSync(resolve(dir,'LOCAL-TEST-ONLY.json'),JSON.stringify({fictional:true,purpose:'quote-tool acceptance',noRealWechatVerification:true}));
-const dbPath=resolve(dir,'longcheng.sqlite'),identityPath=resolve(dir,'identity.txt'),appId='wxda3e506894345092';
+const dbPath=resolve(dir,'longcheng.sqlite'),identityPath=resolve(dir,'identity.txt');
+// Use a synthetic ID for local-only previews; optionally retain an existing local fixture's identity namespace.
+const appId=process.env.LC_PREVIEW_WECHAT_APP_ID?.trim() || 'local-quote-fixture';
 if(!existsSync(identityPath))writeFileSync(identityPath,'viewer',{mode:0o600});
 const db=new DatabaseSync(dbPath);initializeQuoteSchema(db);
 const at=new Date().toISOString();
